@@ -340,6 +340,10 @@
    911,
    1740
   ],
+  "p_stage": [
+   1158,
+   1740
+  ],
   "p_speech": [
    1056,
    1377
@@ -508,6 +512,10 @@
   ],
   [
    "v2s",
+   "p_stage"
+  ],
+  [
+   "p_stage",
    "r126"
   ],
   [
@@ -1400,6 +1408,15 @@
    "y": 1918,
    "node": "p_mpr",
    "search": "mpr multi purpose room"
+  },
+  {
+   "id": "stage",
+   "label": "Stage (in the MPR)",
+   "kind": "other",
+   "x": 1158,
+   "y": 1912,
+   "node": "p_stage",
+   "search": "stage mpr multi purpose room theater theatre"
   },
   {
    "id": "cafeteria",
