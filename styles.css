@@ -51,6 +51,10 @@ a { color: var(--maroon); font-weight: 600; }
   border-bottom: 3px solid var(--gold);
   box-shadow: 0 2px 10px rgba(95, 15, 20, .25);
 }
+.home-btn { flex: none; padding: 0; margin: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; }
+.home-btn:active { transform: scale(.92); }
+.home-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.home-btn .logo { display: block; }
 .logo { width: 44px; height: auto; background: #fff; border-radius: 12px; padding: 3px; box-shadow: 0 0 0 2px var(--gold); flex: none; }
 .brand { flex: 1; min-width: 0; }
 .school { font-weight: 800; font-size: 16px; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

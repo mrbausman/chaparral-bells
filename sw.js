@@ -2,7 +2,7 @@
    reaches every phone on its next visit) with the cached copy as a fallback when offline.
    Images and icons are cache-first, so a changed map or icon only reaches phones after VERSION changes.
    Bump VERSION on every release. */
-const VERSION = 'cms-2026-12-15d';
+const VERSION = 'cms-2026-12-15e';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/app.js', 'manifest.webmanifest',
   'data/bells.json', 'data/calendar.txt', 'data/map.json',
   'assets/campus-map-web.png', 'icons/logo-160.png', 'icons/icon-192.png', 'icons/favicon-32.png'];
