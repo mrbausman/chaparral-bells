@@ -1,0 +1,37 @@
+# Chaparral Bells and Map: how to use it
+
+For students, families, and staff. The app works on any phone, tablet, Chromebook, or computer. There is nothing to sign in to.
+
+## Put it on your phone
+
+1. Open the app's web address in **Safari** (iPhone or iPad) or **Chrome** (Android).
+2. iPhone: tap the **Share** button, then **Add to Home Screen**. Android: tap the **⋮** menu, then **Install app** or **Add to Home screen**.
+3. Open it from the new **CMS Bells** icon. After the first visit it works without Wi-Fi.
+
+## The four tabs
+
+**Now.** Shows the current period, how many minutes are left, and what comes next. If you have entered your classes, it shows your next room and a button that draws the route there.
+
+**Bells.** Today's bell schedule, with the current period highlighted. Use **‹** and **›** or the date box to see any school day, or tap a schedule type (Block, Six Period, Late Start, Minimum, or Promotion) to see its times. "Coming up" lists the next days off and special days.
+
+**My Classes.** Type your class, teacher, and room for Periods 1 to 6. Typing a teacher's last name fills in their room. Add your Advocacy (homeroom) teacher too; their room fills in the same way. Your classes are saved **only on this device**; nobody else can see them.
+
+**Map.** Search for a teacher, a room number, or a place (Library, Nurse, Counselors, Front Office, restrooms, and more), or tap a quick button. Pick a start and an end to see the walking route and a rough walk time. Use **+**, **−**, or pinch to zoom, and **⤢** to see the whole campus. The app never uses your location.
+
+## Open House and Back to School Night
+
+**Students:** after you fill in My Classes, tap **Share my schedule** and send the link to your family by text or email.
+
+**Families:** open the link on your phone. A yellow bar says "Shared schedule," and the map starts a tour at the front of campus.
+
+- Tap **›** to walk to the next class and **‹** to go back. The bar shows which period and room you are on.
+- Tap **✕** on the red tour bar to stop the tour.
+- Tap **Save to this device** to keep the schedule in the app, or **✕** on the yellow bar to close it.
+
+Students can also start the tour themselves with **Start Open House mode** on the My Classes tab.
+
+## For staff
+
+- The bell times and calendar come from the school's published Bell Schedule and Block Calendar. If something looks wrong (a day type, a time, a room, or a teacher's name), tell the person who maintains the app; the fix is a small text-file change.
+- To show the schedule in class, open the **Bells** tab on the classroom computer or projector.
+- Students do not need an account, and the app does not collect any student information.

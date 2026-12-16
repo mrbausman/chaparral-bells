@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chaparral Bells and Map</title>
+<meta name="description" content="Chaparral Middle School bell schedule, today's countdown, my classes, and campus map.">
+<meta name="theme-color" content="#971B20">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CMS Bells">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <img src="icons/logo-160.png" alt="" class="logo" width="44" height="34">
+  <div class="brand">
+    <div class="school">Chaparral Middle School</div>
+    <div class="sub" id="headerDay">Loading…</div>
+  </div>
+  <div id="testClock" class="test-clock" hidden></div>
+</header>
+
+<div id="sharedBanner" class="banner" hidden></div>
+
+<main>
+  <section id="view-now" class="view" aria-label="Now"></section>
+  <section id="view-bells" class="view" aria-label="Bell schedule" hidden></section>
+  <section id="view-classes" class="view" aria-label="My classes" hidden></section>
+  <section id="view-map" class="view view-map" aria-label="Campus map" hidden></section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-tab="now" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Now</button>
+  <button data-tab="bells">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>Bells</button>
+  <button data-tab="classes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>My Classes</button>
+  <button data-tab="map">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Map</button>
+</nav>
+
+<noscript><p class="card">This app needs JavaScript turned on.</p></noscript>
+<script src="js/app.js"></script>
+</body>
+</html>
