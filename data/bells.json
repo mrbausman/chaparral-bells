@@ -60,6 +60,85 @@
       ]
     }
   },
+  "rainy": {
+    "updated": "Rainy day schedule updated 11/13/26 (Rainy Day sheet, tab 11/16/26)",
+    "afterLunch": "Your lunch group comes from the room of your class after lunch: 3rd Block on block days, 5th Period on other days.",
+    "schedules": {
+      "block": {
+        "name": "Rainy Day Block Schedule",
+        "rows": [
+          { "slot": "block1", "label": "1st Block", "start": "08:00", "end": "09:35" },
+          { "label": "Advocacy", "start": "09:40", "end": "09:50", "kind": "advocacy" },
+          { "label": "Break", "start": "09:50", "end": "10:05", "kind": "break" },
+          { "slot": "block2", "label": "2nd Block", "start": "10:10", "end": "11:40" }
+        ],
+        "g1": [
+          { "label": "Transition", "start": "11:40", "end": "11:45", "kind": "transition", "note": "Drop your things in your 3rd Block room." },
+          { "label": "1st Lunch", "start": "11:45", "end": "12:25", "kind": "lunch" },
+          { "slot": "block3", "label": "3rd Block", "start": "12:30", "end": "14:05" }
+        ],
+        "g2": [
+          { "slot": "block3", "label": "3rd Block", "start": "11:45", "end": "12:30" },
+          { "label": "2nd Lunch", "start": "12:30", "end": "13:10", "kind": "lunch", "note": "Bring your backpack to the MPR." },
+          { "slot": "block3", "label": "3rd Block, continued", "start": "13:15", "end": "14:05" }
+        ]
+      },
+      "lateStart": {
+        "name": "Rainy Day Late Start Schedule",
+        "rows": [
+          { "period": 1, "start": "08:54", "end": "09:35" },
+          { "period": 2, "start": "09:40", "end": "10:21" },
+          { "period": 3, "start": "10:26", "end": "11:07" },
+          { "period": 4, "start": "11:12", "end": "11:48" }
+        ],
+        "g1": [
+          { "label": "Transition", "start": "11:48", "end": "11:53", "kind": "transition", "note": "Drop your things in your 5th Period room." },
+          { "label": "1st Lunch", "start": "11:53", "end": "12:33", "kind": "lunch" },
+          { "period": 5, "start": "12:38", "end": "13:18" },
+          { "period": 6, "start": "13:23", "end": "14:05" }
+        ],
+        "g2": [
+          { "period": 5, "start": "11:53", "end": "12:38" },
+          { "label": "2nd Lunch", "start": "12:38", "end": "13:18", "kind": "lunch", "note": "Go straight to the MPR after 5th Period, with your backpack." },
+          { "period": 6, "start": "13:23", "end": "14:05" }
+        ]
+      },
+      "sixPeriod": {
+        "name": "Rainy Day Six Period Schedule",
+        "rows": [
+          { "period": 1, "start": "08:00", "end": "08:48" },
+          { "period": 2, "start": "08:53", "end": "09:41" },
+          { "label": "Break", "start": "09:41", "end": "09:53", "kind": "break" },
+          { "period": 3, "start": "09:58", "end": "10:46" },
+          { "period": 4, "start": "10:51", "end": "11:39" }
+        ],
+        "g1": [
+          { "label": "Transition", "start": "11:39", "end": "11:44", "kind": "transition", "note": "Drop your things in your 5th Period room." },
+          { "label": "1st Lunch", "start": "11:44", "end": "12:24", "kind": "lunch" },
+          { "period": 5, "start": "12:29", "end": "13:09" },
+          { "period": 6, "start": "13:14", "end": "14:05" }
+        ],
+        "g2": [
+          { "period": 5, "start": "11:44", "end": "12:29" },
+          { "label": "2nd Lunch", "start": "12:29", "end": "13:09", "kind": "lunch", "note": "Go straight to the MPR after 5th Period, with your backpack." },
+          { "period": 6, "start": "13:14", "end": "14:05" }
+        ]
+      }
+    },
+    "lunchSpots": [
+      { "group": 1, "place": "Gym", "ep": "place:gym", "rooms": ["117", "118", "119", "120", "121", "122", "124", "125", "126", "127", "201", "202", "204", "206", "301", "302", "303"] },
+      { "group": 1, "place": "MPR", "ep": "place:mpr", "rooms": ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111", "112", "113", "115", "116", "128"] },
+      { "group": 1, "place": "Library", "ep": "place:library", "rooms": ["203"] },
+      { "group": 2, "place": "MPR", "ep": "place:mpr", "rooms": ["401", "402", "403", "404", "405", "406", "407", "413", "414", "415", "416", "417", "418", "419"] }
+    ],
+    "rules": [
+      "When your lunch bell rings, walk to your lunch area. Do not go straight to the lunch line.",
+      "Staff will seat you and send groups to get school lunch.",
+      "Stay seated. The Library and Snack Shed are closed, and lunchtime clubs are canceled.",
+      "When lunch ends, stay seated until staff dismiss you.",
+      "2nd lunch: bring your backpack to the MPR."
+    ]
+  },
   "dayCodes": {
     "A1": { "schedule": "block", "rotation": [1, 3, 5] },
     "A3": { "schedule": "block", "rotation": [3, 5, 1] },
