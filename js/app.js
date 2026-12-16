@@ -1,5 +1,5 @@
 /* Chaparral Middle School: bells, my classes, and campus map.
-   Plain JavaScript, no build step. Data lives in data/ (bells.json, calendar.txt, map.json).
+   Plain JavaScript, no build step. Data lives in data/ (bells.json, calendar.txt, map.json, campus.json, and rooms.txt).
    Everything a student types is kept in this browser's localStorage only. */
 'use strict';
 
@@ -598,6 +598,110 @@ function currentSpot() {
   return 'place:front';
 }
 
+/* ---------- rooms.txt: ID | NAME | TEACHERS (names and teachers shown on the map) ---------- */
+function parseRooms(text) {
+  const out = {};
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || line.startsWith('#')) continue;
+    const [id, name = '', teachers = ''] = line.split('|').map(x => x.trim());
+    if (id) out[id] = { name: name || null, teachers: teachers.split(',').map(t => t.trim()).filter(Boolean) };
+  }
+  return out;
+}
+
+/* ---------- the campus drawing (data/campus.json), in the same pixels as map.json ---------- */
+const CAMPUS_STYLE = {
+  room: { class: '#fdf8f0', pe: '#e6eefa', office: '#edf3e8', library: '#f1eafa', restroom: '#b9b2aa', mpr: '#fff1d1', stage: '#f3dcbc', food: '#fde3d3', storage: '#e8e5e0' },
+  area: { paved: ['#efede8', 'none'], grass: ['#bfe0a6', '#8dbb70'], tables: ['#e8d6b2', '#b59a68'], stage: ['#ddd2c1', '#9a8c76'] },
+  ink: '#2d2a27', hall: '#dcd8d2', door: '#f6f2ec',
+};
+function drawCampus(C) {
+  const st = CAMPUS_STYLE, g = sv('g', { 'font-family': 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', 'pointer-events': 'none' });
+  const pts = (a) => a.map(p => p.join(',')).join(' ');
+  for (const a of C.areas || []) {
+    const [f, s] = st.area[a.kind] || ['#eee', 'none'];
+    g.append(sv('polygon', { points: pts(a.pts), fill: f, stroke: s, 'stroke-width': 6, 'stroke-linejoin': 'round' }));
+    if (a.kind === 'tables') {   // rows of little tables, leaving the middle row free for the label
+      const xs = a.pts.map(p => p[0]), ys = a.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const nx = Math.max(1, Math.floor((x1 - x0) / 90)), ny = Math.max(1, Math.floor((y1 - y0) / 64)), dx = (x1 - x0) / nx, dy = (y1 - y0) / ny;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const cx = x0 + dx * (i + 0.5), cy = y0 + dy * (j + 0.5);
+        if (Math.abs(cy - (a.ly ?? -1e9)) < dy * 0.6) continue;
+        g.append(sv('rect', { x: cx - 30, y: cy - 12, width: 60, height: 24, rx: 5, fill: '#cdb68a', stroke: s, 'stroke-width': 3 }));
+      }
+    }
+  }
+  for (const b of C.buildings) g.append(sv('polygon', { points: pts(b.pts), fill: st.ink, stroke: st.ink, 'stroke-width': 22, 'stroke-linejoin': 'round' }));
+  for (const b of C.buildings) g.append(sv('polygon', { points: pts(b.pts), fill: st.hall }));   // overlapping footprints show one outline
+  for (const r of C.rooms) g.append(sv('polygon', { points: pts(r.pts), fill: st.room[r.kind] || '#fff', stroke: st.ink, 'stroke-width': 5, 'stroke-linejoin': 'round' }));
+  for (const d of C.doors || []) {   // a gap in the wall and a thin door swing (two leaves for a double door)
+    const w = d.w, h = w / (d.d || 1), s = d.s || 1, e = sv('g', { transform: `translate(${d.x} ${d.y}) rotate(${d.a})` });
+    e.append(sv('rect', { x: -w / 2, y: -15, width: w, height: 30, fill: st.door }));
+    const leaf = (x0, dir) => { const x1 = x0 + dir * h; e.append(sv('path', { d: `M${x0} 0 V${s * h} A${h} ${h} 0 0 ${(dir > 0) === (s > 0) ? 0 : 1} ${x1} 0`, fill: 'none', stroke: st.ink, 'stroke-width': 3 })); };
+    if (d.d) { leaf(-w / 2, 1); leaf(w / 2, -1); } else leaf(-w / 2, 1);
+    g.append(e);
+  }
+  const label = (x, y, lines, maxW, maxH) => {   // lines: [text, size, bold]; shrink until it fits the room
+    let k = 1;
+    const w = (t, fs, b) => t.length * fs * (b ? 0.6 : 0.52);
+    for (let i = 0; i < 12; i++) {
+      const fw = Math.max(...lines.map(([t, fs, b]) => w(t, fs * k, b))), fh = lines.reduce((s, l) => s + l[1] * k * 1.15, 0);
+      if (fw <= maxW && fh <= maxH) break;
+      k *= 0.9;
+    }
+    const tot = lines.reduce((s, l) => s + l[1] * k * 1.15, 0);
+    let yy = y - tot / 2;
+    for (const [t, fs, b] of lines) {
+      yy += fs * k * 1.15;
+      const e = sv('text', { x, y: (yy - fs * k * 0.25).toFixed(1), 'text-anchor': 'middle', 'font-size': (fs * k).toFixed(1), 'font-weight': b ? 700 : 400, fill: st.ink });
+      e.textContent = t; g.append(e);
+    }
+  };
+  const wrap = (text, n) => {   // break a long name into lines of about n letters
+    const out = []; let cur = '';
+    for (const w of text.split(' ')) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+    if (cur) out.push(cur);
+    return out;
+  };
+  for (const r of C.rooms) {
+    if (r.icon) {
+      g.append(sv('circle', { cx: r.cx, cy: r.cy, r: 23, fill: st.ink }));
+      const t = sv('text', { x: r.cx, y: r.cy + 10, 'text-anchor': 'middle', 'font-size': 28, 'font-weight': 700, fill: '#fff' }); t.textContent = r.icon; g.append(t);
+      continue;
+    }
+    const info = S.roomInfo[r.id] || {}, num = /^\d+$/.test(r.id);
+    const lines = [];
+    if (num) lines.push([r.id, 40, true]);
+    if (info.name) for (const l of wrap(info.name, num ? 14 : 12)) lines.push([l, 27, false]);
+    if (S.map.showTeacherNames && info.teachers) for (const t of info.teachers) lines.push([t, 27, false]);
+    if (!lines.length) continue;
+    const xs = r.pts.map(p => p[0]), ys = r.pts.map(p => p[1]);
+    let bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    if (r.pts.length === 4 && Math.abs(r.pts[0][1] - r.pts[1][1]) > 2) {   // a turned room: fit the label inside it, not its box
+      const e1 = Math.hypot(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), e2 = Math.hypot(r.pts[2][0] - r.pts[1][0], r.pts[2][1] - r.pts[1][1]);
+      bw = bh = Math.min(e1, e2) * 0.8;
+    }
+    if (r.lw) { bw = r.lw + 14; bh = r.lh + 12; }   // an odd-shaped room says how much room its label has
+    label(r.cx, r.cy, lines, bw - 14, bh - 12);
+  }
+  for (const a of C.areas || []) if (a.label) {
+    const t = sv('text', { x: a.lx, y: a.ly + 10, 'text-anchor': 'middle', 'font-size': 30, 'font-style': 'italic', 'font-weight': 600, fill: '#4b453e' }); t.textContent = a.label; g.append(t);
+  }
+  for (const m of C.marks || []) {
+    if (m.kind === 'redtables') for (const [dx, dy] of [[-34, -14], [6, -14], [-14, 18]]) g.append(sv('rect', { x: m.x + dx, y: m.y + dy, width: 30, height: 22, rx: 4, fill: '#c62828', stroke: st.ink, 'stroke-width': 3 }));
+    else {
+      g.append(sv('rect', { x: m.x - 22, y: m.y - 20, width: 44, height: 36, rx: 5, fill: '#3d6fb6', stroke: st.ink, 'stroke-width': 3 }));
+      const q = sv('text', { x: m.x, y: m.y + 9, 'text-anchor': 'middle', 'font-size': 28, 'font-weight': 700, fill: '#fff' }); q.textContent = '?'; g.append(q);
+    }
+    const right = m.side === 'right';
+    const t = sv('text', { x: right ? m.x + 34 : m.x, y: right ? m.y + 9 : m.y + 60, 'text-anchor': right ? 'start' : 'middle', 'font-size': 26, 'font-style': 'italic', 'font-weight': 600, fill: '#4b453e' }); t.textContent = m.label; g.append(t);
+  }
+  const all = [...C.buildings, ...(C.areas || [])].flatMap(b => b.pts);
+  S.campusBox = [[Math.min(...all.map(p => p[0])) - 40, Math.min(...all.map(p => p[1])) - 40], [Math.max(...all.map(p => p[0])) + 40, Math.max(...all.map(p => p[1])) + 80]];
+  return g;
+}
+
 /* ---------- Map view ---------- */
 const MapView = {
   built: false, from: null, to: null, spot: null, vb: null,
@@ -655,15 +759,15 @@ const MapView = {
 
     const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Campus map' });
     svg.append(sv('rect', { x: -5000, y: -5000, width: W + 10000, height: H + 10000, fill: '#fff' }));
-    const img = sv('image', { href: m.image.src, x: 0, y: 0, width: W, height: H });
-    svg.append(img);
+    if (S.campus) svg.append(drawCampus(S.campus));
+    else svg.append(sv('image', { href: m.image.src, x: 0, y: 0, width: W, height: H }));   // old picture, only if campus.json failed
     this.dbg = sv('g'); this.layer = sv('g'); svg.append(this.dbg, this.layer);
     this.svg = svg;
     this.info = el('div', { class: 'infobar', hidden: true, 'aria-live': 'polite' });
     const zoom = el('div', { class: 'zoom' },
       el('button', { 'aria-label': 'Zoom in', onclick: () => this.zoomBy(0.7) }, '+'),
       el('button', { 'aria-label': 'Zoom out', onclick: () => this.zoomBy(1 / 0.7) }, '−'),
-      el('button', { 'aria-label': 'Show whole campus', onclick: () => this.fit([[0, 0], [W, H]], 0, 4) }, '⤢'));
+      el('button', { 'aria-label': 'Show whole campus', onclick: () => this.whole() }, '⤢'));
     this.wrap = el('div', { class: 'mapwrap' }, svg, zoom, this.info);
     v.append(this.ohbar, bar, this.wrap);
     this.vb = { x: 0, y: 0, w: W, h: H };
@@ -671,6 +775,7 @@ const MapView = {
     if (isLocalDev && params.get('debug') === 'graph') this.drawDebug();
     document.addEventListener('click', (e) => { if (!bar.contains(e.target)) results.hidden = true; });
   },
+  whole() { this.fit(S.campusBox || [[0, 0], [S.map.image.width, S.map.image.height]], 0, 4); },
   setVB() { const b = this.vb; this.svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.w} ${b.h}`); },
   scale() { const r = this.svg.getBoundingClientRect(); return Math.max(this.vb.w / r.width, this.vb.h / r.height) || 1; },
   toSvg(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, p.y]; },
@@ -796,7 +901,7 @@ const MapView = {
     if (st.state === 'before' || st.state === 'passing') leg = legFor(st.info.rows, st.nextIdx);
     else if (st.state === 'in' && st.nextIdx >= 0) leg = legFor(st.info.rows, st.nextIdx);
     if (leg && findRoom(leg.to)) this.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to));
-    else this.fit([[0, 0], [S.map.image.width, S.map.image.height]], 0, 4);
+    else this.whole();
   },
 };
 
@@ -857,8 +962,12 @@ async function init() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { if (b.dataset.tab !== 'map' && OpenHouse.on) OpenHouse.on = false, MapView.ohbar.hidden = true, MapView.clear(), showSharedBanner(); showTab(b.dataset.tab); });
   $('#homeBtn').addEventListener('click', () => document.querySelector('.tabs button[data-tab="now"]').click());
   try {
-    const [bells, cal, map] = await Promise.all([getText('data/bells.json'), getText('data/calendar.txt'), getText('data/map.json')]);
+    const opt = (u) => getText(u).catch(() => null);   // the map drawing and room list are extras: the app runs without them
+    const [bells, cal, map, campus, rooms] = await Promise.all([getText('data/bells.json'), getText('data/calendar.txt'), getText('data/map.json'), opt('data/campus.json'), opt('data/rooms.txt')]);
     S.bells = JSON.parse(bells); S.cal = parseCalendar(cal); S.map = JSON.parse(map);
+    try { S.campus = campus && JSON.parse(campus); } catch (e) { S.campus = null; }
+    S.roomInfo = rooms ? parseRooms(rooms) : {};
+    for (const r of S.map.rooms) { const i = S.roomInfo[r.id]; if (i) { r.name = i.name; r.teachers = i.teachers; } }
   } catch (e) {
     $('#view-now').replaceChildren(el('div', { class: 'card' }, el('p', { text: 'Could not load the schedule. Check your connection and try again.' }), el('pre', { class: 'small muted', text: String(e) })));
     return;
