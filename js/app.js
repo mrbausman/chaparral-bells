@@ -803,6 +803,7 @@ function refresh() { renderHeader(); if (S.tab === 'now') renderNow(true); if (S
 /* ---------- start ---------- */
 async function init() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { if (b.dataset.tab !== 'map' && OpenHouse.on) OpenHouse.on = false, MapView.ohbar.hidden = true, MapView.clear(), showSharedBanner(); showTab(b.dataset.tab); });
+  $('#homeBtn').addEventListener('click', () => document.querySelector('.tabs button[data-tab="now"]').click());
   try {
     const [bells, cal, map] = await Promise.all([getText('data/bells.json'), getText('data/calendar.txt'), getText('data/map.json')]);
     S.bells = JSON.parse(bells); S.cal = parseCalendar(cal); S.map = JSON.parse(map);
