@@ -4,7 +4,7 @@
    A new VERSION only takes over once every file has downloaded; if any fails, the old one keeps running.
    Images and icons are cache-first, so a changed map or icon only reaches phones after VERSION changes.
    Bump VERSION on every release. */
-const VERSION = 'cms-2026-12-15p';
+const VERSION = 'cms-2026-12-15q';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/app.js', 'manifest.webmanifest',
   'data/bells.json', 'data/calendar.txt', 'data/map.json', 'data/campus.json', 'data/rooms.txt',
   'icons/logo-160.png', 'icons/icon-192.png', 'icons/favicon-32.png'];
