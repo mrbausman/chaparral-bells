@@ -516,6 +516,12 @@ function findTeacher(q, exact) {
   }
   return null;
 }
+/* text shown in the From and To boxes */
+function epLabel(ep) {
+  const E = endpoint(ep); if (!E) return '';
+  const r = ep.startsWith('room:') && findRoom(ep.slice(5));
+  return r && S.map.showTeacherNames && r.teachers.length ? `${E.name} · ${r.teachers[0]}` : E.name;
+}
 function endpointOfRoom(id) { return id === 'front' ? 'place:front' : 'room:' + id; }
 function search(q) {
   q = q.trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/, '').replace(/^room\s*/, '');
@@ -594,7 +600,7 @@ function currentSpot() {
 
 /* ---------- Map view ---------- */
 const MapView = {
-  built: false, from: null, to: null, vb: null,
+  built: false, from: null, to: null, spot: null, vb: null,
   build() {
     if (this.built) return; this.built = true;
     const v = $('#view-map'), m = S.map, W = m.image.width, H = m.image.height;
@@ -611,14 +617,41 @@ const MapView = {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const h = search(input.value)[0]; if (h) pick(h.ep); } if (e.key === 'Escape') { results.hidden = true; } });
     const chips = [['Counselors', 'place:counselors'], ['Library', 'place:library'], ['Nurse', 'place:nurse'], ['Front Office', 'place:office'], ['Restroom', 'restroom'], ['Gym', 'place:gym'], ['MPR', 'place:mpr'], ['Cafeteria', 'place:cafeteria'], ['ASB', 'place:asb']];
     const chipRow = el('div', { class: 'chips', role: 'group', 'aria-label': 'Quick find' }, chips.map(([label, ep]) => el('button', { onclick: () => this.go(ep) }, label)));
-    const opts = () => [el('option', { value: '' }, '—'), el('option', { value: 'place:front' }, 'Front of campus'),
-      el('optgroup', { label: 'Rooms' }, S.map.rooms.map(r => el('option', { value: 'room:' + r.id }, `Room ${r.id}${r.name ? ' · ' + r.name : S.map.showTeacherNames && r.teachers.length ? ' · ' + r.teachers[0] : ''}`))),
-      el('optgroup', { label: 'Places' }, S.map.places.filter(p => p.id !== 'front').map(p => el('option', { value: 'place:' + p.id }, p.label)))];
-    this.fromSel = el('select', { 'aria-label': 'From', onchange: () => this.route(this.fromSel.value || null, this.to) }, opts());
-    this.toSel = el('select', { 'aria-label': 'To', onchange: () => this.route(this.from, this.toSel.value || null) }, opts());
-    const swap = el('button', { class: 'swap', 'aria-label': 'Swap start and end', onclick: () => this.route(this.to, this.from) }, '⇄');
+    /* From and To: type to search, with one suggestion list under both boxes */
+    const ftList = el('ul', { class: 'results', id: 'ft-list', role: 'listbox', hidden: true });
+    let active = null;
+    const defaults = () => ['place:front', ...S.map.places.filter(p => p.id !== 'front' && p.kind !== 'restroom').map(p => 'place:' + p.id)].map(ep => ({ ep, text: endpoint(ep).name }));
+    const hide = () => { ftList.hidden = true; for (const c of [this.fromIn, this.toIn]) c.setAttribute('aria-expanded', 'false'); };
+    const pickFT = (which, ep) => { hide(); active = null; this[which].blur(); this.route(which === 'fromIn' ? ep : this.from, which === 'toIn' ? ep : this.to); };
+    const list = (which) => {
+      const inp = this[which], q = inp.value.trim(), cur = which === 'fromIn' ? this.from : this.to;
+      const hits = !q || (cur && q === epLabel(cur)) ? defaults() : search(q);
+      ftList.replaceChildren(
+        ...(!q ? [el('li', { class: 'hint', text: S.map.showTeacherNames ? 'Type a last name, room, or place' : 'Type a room number or place' })] : []),
+        ...hits.map(h => el('li', {}, el('button', { type: 'button', role: 'option', onmousedown: (e) => e.preventDefault(), onclick: () => pickFT(which, h.ep) }, h.text))));
+      if (!hits.length) ftList.append(el('li', {}, el('button', { disabled: true }, 'No match. Try a room number or a last name.')));
+      ftList.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    };
+    const combo = (which, label) => {
+      const inp = el('input', { type: 'text', placeholder: S.map.showTeacherNames ? 'Teacher, room, or place' : 'Room or place', 'aria-label': `${label} (type to search)`, role: 'combobox', 'aria-autocomplete': 'list', 'aria-controls': 'ft-list', 'aria-expanded': 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+      this[which] = inp;
+      inp.addEventListener('focus', () => { active = which; results.hidden = true; inp.select(); list(which); });
+      inp.addEventListener('input', () => list(which));
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); const q = inp.value.trim(); if (!q) { pickFT(which, null); return; } const h = search(q)[0]; if (h) pickFT(which, h.ep); }
+        if (e.key === 'Escape') { hide(); inp.blur(); }
+      });
+      inp.addEventListener('blur', () => setTimeout(() => {
+        if (document.activeElement === inp || active !== which) return;
+        active = null; hide();
+        if (!inp.value.trim() && (which === 'fromIn' ? this.from : this.to)) pickFT(which, null);   // emptied the box: clear that end
+        else this.sync();
+      }, 150));
+      return el('label', { class: 'ft' }, el('span', { class: 'ft-tag', 'aria-hidden': 'true' }, label), inp);
+    };
+    const swap = el('button', { class: 'swap', type: 'button', 'aria-label': 'Swap start and end', onclick: () => this.route(this.to, this.from) }, '⇅');
     const bar = el('div', { class: 'mapbar' }, el('div', { class: 'search' }, input, results), chipRow,
-      el('div', { class: 'fromto' }, this.fromSel, swap, this.toSel));
+      el('div', { class: 'fromto' }, el('div', { class: 'ft-fields' }, combo('fromIn', 'From'), combo('toIn', 'To')), swap, ftList));
 
     const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Campus map' });
     svg.append(sv('rect', { x: -5000, y: -5000, width: W + 10000, height: H + 10000, fill: '#fff' }));
@@ -696,31 +729,39 @@ const MapView = {
     let best = null;
     for (const r of S.map.rooms) { const d = Math.hypot(r.x - x, r.y - y); if (d < lim && (!best || d < best.d)) best = { d, ep: 'room:' + r.id }; }
     for (const p of S.map.places) { const d = Math.hypot(p.x - x, p.y - y); if (d < lim && (!best || d < best.d)) best = { d, ep: 'place:' + p.id }; }
-    if (best) this.select(best.ep);
+    if (best) this.locate(best.ep);
   },
-  /* tap or search result: show it, with buttons to route */
-  select(ep) {
+  /* search, chip, or map tap: highlight it only; the From and To boxes stay as they are */
+  locate(ep) {
     const E = endpoint(ep); if (!E) return;
-    this.to = ep; this.from = null; this.sync();
+    this.spot = ep;
     this.draw(null, E);
     this.info.hidden = false;
-    const here = currentSpot();
+    const from = this.from && this.from !== ep ? this.from : (currentSpot() === ep ? 'place:front' : currentSpot());
     this.info.replaceChildren(el('div', { class: 'title', text: E.name }), E.detail ? el('div', { class: 'small muted', text: E.detail }) : '',
       el('div', { class: 'row' },
-        el('button', { class: 'btn small', onclick: () => this.route(here === ep ? 'place:front' : here, ep) }, `Route from ${here === 'place:front' || here === ep ? 'front of campus' : endpoint(here).name}`),
-        el('button', { class: 'btn secondary small', onclick: () => { this.from = ep; this.to = null; this.sync(); this.info.replaceChildren(el('div', { class: 'title', text: `Start: ${E.name}` }), el('div', { class: 'small muted', text: 'Now pick where to go: search, tap a room, or use the To menu.' })); } }, 'Start here')));
+        el('button', { class: 'btn small', onclick: () => this.route(from, ep) }, `Directions from ${endpoint(from).name === 'Front of campus' ? 'the front of campus' : endpoint(from).name}`),
+        el('button', { class: 'btn secondary small', onclick: () => this.route(ep, this.to && this.to !== ep ? this.to : null) }, 'Start here')));
     this.fit([[E.x, E.y]], 1000);
   },
   go(ep) {
-    if (ep === 'restroom') { const from = this.from || currentSpot(); ep = nearestRestroom(from); return this.route(from, ep); }
-    if (this.from) return this.route(this.from, ep);
-    this.select(ep);
+    if (ep === 'restroom') ep = nearestRestroom(this.from || currentSpot());
+    this.locate(ep);
   },
-  sync() { this.fromSel.value = this.from || ''; this.toSel.value = this.to || ''; },
+  sync() { this.fromIn.value = epLabel(this.from); this.toIn.value = epLabel(this.to); },
   route(a, b, extra) {
     this.build();
-    this.from = a; this.to = b; this.sync();
-    if (!a || !b) { const E = endpoint(a || b); if (E) { this.select(E.ep); } return; }
+    this.from = a || null; this.to = b || null; this.spot = null; this.sync();
+    if (!a || !b) {
+      this.layer.replaceChildren();
+      if (a) {   // only a start: show it and say what to do next
+        const E = endpoint(a); this.draw(null, null, E); this.info.hidden = false;
+        this.info.replaceChildren(el('div', { class: 'title', text: `Start: ${E.name}` }), el('div', { class: 'small muted', text: 'Now type where to go in the To box, or tap a room.' }));
+        this.fit([[E.x, E.y]], 1000);
+      } else if (b) { this.locate(b); this.spot = null; }
+      else this.info.hidden = true;
+      return;
+    }
     const R = computeRoute(a, b);
     if (!R) { this.info.hidden = false; this.info.textContent = 'No route found.'; return; }
     this.draw(R, R.B, R.A);
@@ -740,7 +781,7 @@ const MapView = {
     if (start && (!end || start.ep !== end.ep)) L.append(sv('circle', { cx: start.x, cy: start.y, r: 24, class: 'pin-start' }));
     if (end) L.append(sv('circle', { cx: end.x, cy: end.y, r: 40, class: 'pulse' }), sv('circle', { cx: end.x, cy: end.y, r: 26, class: 'pin-end' }));
   },
-  clear() { this.from = this.to = null; this.layer && this.layer.replaceChildren(); this.info && (this.info.hidden = true); this.sync && this.fromSel && this.sync(); },
+  clear() { this.from = this.to = this.spot = null; this.layer && this.layer.replaceChildren(); this.info && (this.info.hidden = true); this.fromIn && this.sync(); },
   drawDebug() {
     const m = S.map, g = this.dbg;
     for (const [a, b] of m.edges) g.append(sv('line', { x1: m.nodes[a][0], y1: m.nodes[a][1], x2: m.nodes[b][0], y2: m.nodes[b][1], class: 'dbg-edge' }));
@@ -749,7 +790,7 @@ const MapView = {
   },
   /* default view when the Map tab opens with nothing picked: today's next leg */
   autoShow() {
-    if (this.to || this.from || OpenHouse.on) return;
+    if (this.to || this.from || this.spot || OpenHouse.on) return;
     const n = now(), st = status(n);
     let leg = null;
     if (st.state === 'before' || st.state === 'passing') leg = legFor(st.info.rows, st.nextIdx);
@@ -783,6 +824,17 @@ const OpenHouse = {
   },
   stop() { this.on = false; MapView.ohbar.hidden = true; MapView.clear(); MapView.autoShow(); showSharedBanner(); },
 };
+
+/* iPhone: when the keyboard closes, Safari can leave the map screen pushed up
+   (top under the status bar, tab bar floating above the bottom), so put it back */
+let lastTouch = Date.now();
+for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, () => { lastTouch = Date.now(); }, { passive: true, capture: true });
+function unshift() {
+  const a = document.activeElement;
+  if (S.tab === 'map' && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+}
+document.addEventListener('focusout', () => setTimeout(unshift, 120));
+if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(unshift, 120));
 
 /* ---------- tabs ---------- */
 function showTab(tab) {
@@ -823,6 +875,22 @@ async function init() {
   window.addEventListener('hashchange', () => { const sh = readShared(); if (sh) { S.shared = sh; showSharedBanner(); OpenHouse.start(sh); } });
 }
 if ('serviceWorker' in navigator && !(isLocalDev && params.has('nosw'))) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', async () => {
+    let reg;
+    try { reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch (e) { return; }
+    /* an installed app can stay open for days: look for a new version when it comes back to the front
+       and every 30 minutes; a failed check changes nothing, and the app keeps the version it has */
+    const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    window.addEventListener('online', check);
+    setInterval(check, 30 * 60 * 1000);
+  });
+  /* a new version finished downloading: reload into it, but never while someone is typing or on a tour */
+  let pending = false;
+  const busy = () => { const a = document.activeElement; return OpenHouse.on || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+  const apply = () => { if (pending && !busy()) { pending = false; location.reload(); } };
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { pending = true; if (document.hidden) apply(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) apply(); });
+  setInterval(() => { if (pending && Date.now() - lastTouch > 5 * 60000) apply(); }, 15000);
 }
 init();
