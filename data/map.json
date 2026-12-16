@@ -348,10 +348,6 @@
    1023,
    880
   ],
-  "p_teenscene": [
-   1360,
-   1740
-  ],
   "p_rr-library": [
    1056,
    1061
@@ -512,10 +508,6 @@
   ],
   [
    "r126",
-   "p_teenscene"
-  ],
-  [
-   "p_teenscene",
    "r128"
   ],
   [
@@ -1074,7 +1066,7 @@
   },
   {
    "id": "129",
-   "name": "ASB Workroom",
+   "name": "Teen Scene",
    "teachers": [
     "McKay"
    ],
@@ -1439,12 +1431,12 @@
   },
   {
    "id": "teenscene",
-   "label": "Teen Scene (128)",
+   "label": "Teen Scene (128, 129)",
    "kind": "other",
    "x": 1360,
-   "y": 1826,
-   "node": "p_teenscene",
-   "search": "teen scene 128"
+   "y": 1935,
+   "node": "r128",
+   "search": "teen scene teenscene 128 129 mckay"
   },
   {
    "id": "principal",
