@@ -9,83 +9,83 @@
  "showTeacherNames": true,
  "nodes": {
   "h1w": [
-   150,
+   0,
    1230
   ],
   "h1e": [
-   1056,
+   906,
    1230
   ],
   "h2w": [
-   150,
+   0,
    1570
   ],
   "h2e": [
-   730,
+   580,
    1570
   ],
   "v1n": [
-   730,
+   580,
    1230
   ],
   "v1s": [
-   730,
+   580,
    1740
   ],
   "v2n": [
-   1056,
+   906,
    1040
   ],
   "v2s": [
-   1056,
+   906,
    1740
   ],
   "h3e": [
-   1490,
+   1340,
    1740
   ],
   "v1b": [
-   730,
+   580,
    2220
   ],
   "front": [
-   830,
+   680,
    2240
   ],
   "s1": [
-   1090,
+   940,
    2230
   ],
   "s2": [
-   1410,
+   1260,
    2224
   ],
   "s3": [
-   1540,
+   1390,
    2000
   ],
   "wx1": [
-   100,
+   -50,
    1230
   ],
   "wx2": [
-   100,
+   -50,
    1570
   ],
   "wx0": [
-   100,
+   -50,
    1040
   ],
   "n1": [
-   400,
+   250,
    1040
   ],
   "n2": [
-   400,
+   250,
    880
   ],
   "n3": [
-   1056,
+   906,
    880
   ],
   "g1": [
@@ -97,7 +97,7 @@
    660
   ],
   "e2": [
-   1660,
+   1510,
    1760
   ],
   "w300": [
@@ -137,132 +137,132 @@
    2095
   ],
   "lib": [
-   1240,
+   1090,
    1267
   ],
   "libE": [
-   1440,
+   1290,
    1265
   ],
   "r101": [
-   730,
+   580,
    1696
   ],
   "r102": [
-   370,
+   220,
    1570
   ],
   "r103": [
-   224,
+   74,
    1570
   ],
   "r106": [
-   505,
+   355,
    1570
   ],
   "r107": [
-   640,
+   490,
    1570
   ],
   "r108": [
-   730,
+   580,
    1339
   ],
   "r109": [
-   505,
+   355,
    1230
   ],
   "r110": [
-   370,
+   220,
    1230
   ],
   "r111": [
-   224,
+   74,
    1230
   ],
   "r112": [
-   198,
+   48,
    1230
   ],
   "r113": [
-   290,
+   140,
    1230
   ],
   "r114": [
-   376,
+   226,
    1230
   ],
   "r115": [
-   462,
+   312,
    1230
   ],
   "r116": [
-   581,
+   431,
    1230
   ],
   "r118": [
-   730,
+   580,
    1492
   ],
   "r119": [
-   730,
+   580,
    1645
   ],
   "r120": [
-   1056,
+   906,
    1645
   ],
   "r121": [
-   1056,
+   906,
    1492
   ],
   "r122": [
-   1056,
+   906,
    1339
   ],
   "r123": [
-   1056,
+   906,
    1476
   ],
   "r125": [
-   1056,
+   906,
    1637
   ],
   "r126": [
-   1310,
+   1160,
    1740
   ],
   "r127": [
-   1482,
+   1332,
    1740
   ],
   "r128": [
-   1379,
+   1229,
    1740
   ],
   "r201": [
-   881,
+   731,
    880
   ],
   "r202": [
-   696,
+   546,
    880
   ],
   "r203": [
-   257,
+   107,
    1040
   ],
   "r204": [
-   706,
+   556,
    880
   ],
   "r205": [
-   1026,
+   876,
    880
   ],
   "r206": [
-   1160,
-   892
+   1015,
+   890
   ],
   "r301": [
    2006,
@@ -333,44 +333,64 @@
    978
   ],
   "p_counselors": [
-   832,
+   682,
    1230
   ],
   "p_mpr": [
-   911,
+   761,
    1740
   ],
   "p_stage": [
-   1158,
+   1008,
    1740
   ],
   "p_speech": [
-   1056,
+   906,
    1377
   ],
   "p_activity": [
-   1023,
+   873,
    880
   ],
   "p_teenscene": [
-   1360,
+   1210,
    1740
   ],
   "p_rr-library": [
-   1056,
+   906,
    1061
   ],
   "p_rr-100s": [
-   495,
+   345,
    1570
   ],
   "p_rr-south": [
-   1289,
+   1139,
    2226
   ],
   "p_rr-300": [
    1836,
    1223
+  ],
+  "p_quadstage": [
+   2677,
+   1709
+  ],
+  "p_lunch": [
+   1732,
+   1559
+  ],
+  "p_amphi": [
+   1309,
+   2139
+  ],
+  "p_redtables": [
+   1116,
+   2226
+  ],
+  "p_lostfound": [
+   1045,
+   2228
   ]
  },
  "edges": [
@@ -548,6 +568,14 @@
   ],
   [
    "s1",
+   "p_lostfound"
+  ],
+  [
+   "p_lostfound",
+   "p_redtables"
+  ],
+  [
+   "p_redtables",
    "p_rr-south"
   ],
   [
@@ -556,6 +584,10 @@
   ],
   [
    "s2",
+   "p_amphi"
+  ],
+  [
+   "p_amphi",
    "s3"
   ],
   [
@@ -736,10 +768,18 @@
   ],
   [
    "e2",
+   "p_lunch"
+  ],
+  [
+   "p_lunch",
    "u400"
   ],
   [
    "e2",
+   "p_quadstage"
+  ],
+  [
+   "p_quadstage",
    "c400"
   ],
   [
@@ -810,7 +850,7 @@
    "teachers": [
     "Lao"
    ],
-   "x": 640,
+   "x": 490,
    "y": 1696,
    "node": "r101"
   },
@@ -820,7 +860,7 @@
    "teachers": [
     "Ruvalcaba"
    ],
-   "x": 370,
+   "x": 220,
    "y": 1696,
    "node": "r102"
   },
@@ -830,7 +870,7 @@
    "teachers": [
     "K. Lee"
    ],
-   "x": 224,
+   "x": 74,
    "y": 1696,
    "node": "r103"
   },
@@ -840,7 +880,7 @@
    "teachers": [
     "T. Tran"
    ],
-   "x": 224,
+   "x": 74,
    "y": 1492,
    "node": "r103"
   },
@@ -850,7 +890,7 @@
    "teachers": [
     "DiDonato"
    ],
-   "x": 370,
+   "x": 220,
    "y": 1492,
    "node": "r102"
   },
@@ -860,7 +900,7 @@
    "teachers": [
     "M. Lee"
    ],
-   "x": 505,
+   "x": 355,
    "y": 1492,
    "node": "r106"
   },
@@ -870,7 +910,7 @@
    "teachers": [
     "E. Choi"
    ],
-   "x": 640,
+   "x": 490,
    "y": 1492,
    "node": "r107"
   },
@@ -880,7 +920,7 @@
    "teachers": [
     "Beadel"
    ],
-   "x": 640,
+   "x": 490,
    "y": 1339,
    "node": "r108"
   },
@@ -890,7 +930,7 @@
    "teachers": [
     "Gubernat"
    ],
-   "x": 505,
+   "x": 355,
    "y": 1339,
    "node": "r109"
   },
@@ -900,7 +940,7 @@
    "teachers": [
     "Nadeau"
    ],
-   "x": 370,
+   "x": 220,
    "y": 1339,
    "node": "r110"
   },
@@ -910,7 +950,7 @@
    "teachers": [
     "McKeller"
    ],
-   "x": 224,
+   "x": 74,
    "y": 1339,
    "node": "r111"
   },
@@ -920,7 +960,7 @@
    "teachers": [
     "Wang"
    ],
-   "x": 198,
+   "x": 48,
    "y": 1137,
    "node": "r112"
   },
@@ -930,7 +970,7 @@
    "teachers": [
     "Watson"
    ],
-   "x": 290,
+   "x": 140,
    "y": 1137,
    "node": "r113"
   },
@@ -938,7 +978,7 @@
    "id": "114",
    "name": null,
    "teachers": [],
-   "x": 376,
+   "x": 226,
    "y": 1137,
    "node": "r114"
   },
@@ -948,7 +988,7 @@
    "teachers": [
     "Troudy"
    ],
-   "x": 462,
+   "x": 312,
    "y": 1137,
    "node": "r115"
   },
@@ -958,7 +998,7 @@
    "teachers": [
     "Ise"
    ],
-   "x": 581,
+   "x": 431,
    "y": 1137,
    "node": "r116"
   },
@@ -968,7 +1008,7 @@
    "teachers": [
     "Macias"
    ],
-   "x": 825,
+   "x": 675,
    "y": 1339,
    "node": "r108"
   },
@@ -978,7 +1018,7 @@
    "teachers": [
     "Chung"
    ],
-   "x": 825,
+   "x": 675,
    "y": 1492,
    "node": "r118"
   },
@@ -988,7 +1028,7 @@
    "teachers": [
     "Flannigan"
    ],
-   "x": 825,
+   "x": 675,
    "y": 1645,
    "node": "r119"
   },
@@ -998,7 +1038,7 @@
    "teachers": [
     "Dempsey"
    ],
-   "x": 964,
+   "x": 814,
    "y": 1645,
    "node": "r120"
   },
@@ -1008,7 +1048,7 @@
    "teachers": [
     "Mang"
    ],
-   "x": 964,
+   "x": 814,
    "y": 1492,
    "node": "r121"
   },
@@ -1018,7 +1058,7 @@
    "teachers": [
     "Pak"
    ],
-   "x": 964,
+   "x": 814,
    "y": 1339,
    "node": "r122"
   },
@@ -1028,7 +1068,7 @@
    "teachers": [
     "CCNN"
    ],
-   "x": 1142,
+   "x": 992,
    "y": 1476,
    "node": "r123"
   },
@@ -1038,7 +1078,7 @@
    "teachers": [
     "York"
    ],
-   "x": 1294,
+   "x": 1144,
    "y": 1492,
    "node": "r121"
   },
@@ -1048,7 +1088,7 @@
    "teachers": [
     "A. Kim"
    ],
-   "x": 1158,
+   "x": 1008,
    "y": 1637,
    "node": "r125"
   },
@@ -1058,7 +1098,7 @@
    "teachers": [
     "H. Choi"
    ],
-   "x": 1310,
+   "x": 1160,
    "y": 1637,
    "node": "r126"
   },
@@ -1068,7 +1108,7 @@
    "teachers": [
     "Nicoll"
    ],
-   "x": 1482,
+   "x": 1332,
    "y": 1637,
    "node": "r127"
   },
@@ -1078,7 +1118,7 @@
    "teachers": [
     "McKay"
    ],
-   "x": 1379,
+   "x": 1229,
    "y": 1841,
    "node": "r128"
   },
@@ -1086,7 +1126,7 @@
    "id": "129",
    "name": "ASB Workroom",
    "teachers": [],
-   "x": 1379,
+   "x": 1229,
    "y": 1976,
    "node": "r128"
   },
@@ -1096,7 +1136,7 @@
    "teachers": [
     "Desai"
    ],
-   "x": 881,
+   "x": 731,
    "y": 1000,
    "node": "r201"
   },
@@ -1106,7 +1146,7 @@
    "teachers": [
     "Prudhomme"
    ],
-   "x": 696,
+   "x": 546,
    "y": 1002,
    "node": "r202"
   },
@@ -1116,7 +1156,7 @@
    "teachers": [
     "Barrera"
    ],
-   "x": 257,
+   "x": 107,
    "y": 951,
    "node": "r203"
   },
@@ -1127,7 +1167,7 @@
     "Skadsem",
     "T. Lee"
    ],
-   "x": 706,
+   "x": 556,
    "y": 719,
    "node": "r204"
   },
@@ -1135,7 +1175,7 @@
    "id": "205",
    "name": "Activity Room",
    "teachers": [],
-   "x": 1026,
+   "x": 876,
    "y": 742,
    "node": "r205"
   },
@@ -1146,7 +1186,7 @@
     "Lopez",
     "McElroy"
    ],
-   "x": 1181,
+   "x": 1031,
    "y": 719,
    "node": "r206"
   },
@@ -1350,7 +1390,7 @@
    "id": "front",
    "label": "Front of campus",
    "kind": "front",
-   "x": 858,
+   "x": 708,
    "y": 2239,
    "node": "front",
    "search": "front entrance office"
@@ -1359,7 +1399,7 @@
    "id": "office",
    "label": "Front Office (100)",
    "kind": "office",
-   "x": 832,
+   "x": 682,
    "y": 2224,
    "node": "front",
    "search": "front office attendance 100 administrative"
@@ -1368,7 +1408,7 @@
    "id": "counselors",
    "label": "Counselors (SSRA)",
    "kind": "counselors",
-   "x": 832,
+   "x": 682,
    "y": 1191,
    "node": "p_counselors",
    "search": "counselor counselors ssra villanueva ebel tran psych"
@@ -1377,7 +1417,7 @@
    "id": "library",
    "label": "Library",
    "kind": "library",
-   "x": 1238,
+   "x": 1088,
    "y": 1267,
    "node": "lib",
    "search": "library books"
@@ -1386,7 +1426,7 @@
    "id": "nurse",
    "label": "Nurse",
    "kind": "nurse",
-   "x": 914,
+   "x": 764,
    "y": 2142,
    "node": "front",
    "search": "nurse health"
@@ -1404,7 +1444,7 @@
    "id": "mpr",
    "label": "Multi Purpose Room",
    "kind": "mpr",
-   "x": 911,
+   "x": 761,
    "y": 1918,
    "node": "p_mpr",
    "search": "mpr multi purpose room"
@@ -1413,7 +1453,7 @@
    "id": "stage",
    "label": "Stage (in the MPR)",
    "kind": "other",
-   "x": 1158,
+   "x": 1008,
    "y": 1912,
    "node": "p_stage",
    "search": "stage mpr multi purpose room theater theatre"
@@ -1440,7 +1480,7 @@
    "id": "speech",
    "label": "Speech",
    "kind": "other",
-   "x": 1142,
+   "x": 992,
    "y": 1377,
    "node": "p_speech",
    "search": "speech"
@@ -1449,7 +1489,7 @@
    "id": "activity",
    "label": "Activity Room (205)",
    "kind": "other",
-   "x": 1023,
+   "x": 873,
    "y": 755,
    "node": "p_activity",
    "search": "activity room 205"
@@ -1458,7 +1498,7 @@
    "id": "teenscene",
    "label": "Teen Scene (128)",
    "kind": "other",
-   "x": 1360,
+   "x": 1210,
    "y": 1826,
    "node": "p_teenscene",
    "search": "teen scene teenscene 128 mckay"
@@ -1467,7 +1507,7 @@
    "id": "principal",
    "label": "Principal (Cruz)",
    "kind": "other",
-   "x": 914,
+   "x": 764,
    "y": 2341,
    "node": "front",
    "search": "principal cruz"
@@ -1476,7 +1516,7 @@
    "id": "ap",
    "label": "Assistant Principal (Kang)",
    "kind": "other",
-   "x": 1010,
+   "x": 860,
    "y": 2122,
    "node": "front",
    "search": "assistant principal ap kang"
@@ -1485,7 +1525,7 @@
    "id": "rr-library",
    "label": "Restrooms by the library",
    "kind": "restroom",
-   "x": 1188,
+   "x": 1038,
    "y": 1061,
    "node": "p_rr-library",
    "search": "restroom bathroom"
@@ -1494,7 +1534,7 @@
    "id": "rr-100s",
    "label": "Restrooms by 101 and 102",
    "kind": "restroom",
-   "x": 495,
+   "x": 345,
    "y": 1652,
    "node": "p_rr-100s",
    "search": "restroom bathroom"
@@ -1503,7 +1543,7 @@
    "id": "rr-south",
    "label": "Restrooms by the MPR (south)",
    "kind": "restroom",
-   "x": 1287,
+   "x": 1137,
    "y": 2134,
    "node": "p_rr-south",
    "search": "restroom bathroom"
@@ -1516,6 +1556,51 @@
    "y": 1071,
    "node": "p_rr-300",
    "search": "restroom bathroom"
+  },
+  {
+   "id": "quadstage",
+   "label": "Quad Stage",
+   "kind": "other",
+   "x": 2677,
+   "y": 1702,
+   "node": "p_quadstage",
+   "search": "quad stage outdoor stage clock tower paw"
+  },
+  {
+   "id": "lunch",
+   "label": "Lunch Tables",
+   "kind": "other",
+   "x": 1765,
+   "y": 1595,
+   "node": "p_lunch",
+   "search": "lunch tables eat"
+  },
+  {
+   "id": "amphi",
+   "label": "Amphitheater",
+   "kind": "other",
+   "x": 1337,
+   "y": 2155,
+   "node": "p_amphi",
+   "search": "amphitheater amphitheatre outdoor stage"
+  },
+  {
+   "id": "redtables",
+   "label": "Red Tables",
+   "kind": "other",
+   "x": 1120,
+   "y": 2405,
+   "node": "p_redtables",
+   "search": "red tables"
+  },
+  {
+   "id": "lostfound",
+   "label": "Lost and Found",
+   "kind": "other",
+   "x": 1045,
+   "y": 2214,
+   "node": "p_lostfound",
+   "search": "lost and found lost found"
   }
  ]
 }

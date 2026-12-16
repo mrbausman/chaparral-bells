@@ -1,0 +1,101 @@
+# Chaparral Middle School: room names and teachers shown on the campus map
+#
+# HOW TO UPDATE (each year, or whenever a teacher moves):
+#   One room or space per line:   ID | NAME | TEACHERS
+#   NAME is optional (leave it blank for a plain classroom). TEACHERS is a comma-separated list of
+#   last names (add a first initial when two teachers share a last name, like K. Lee and M. Lee).
+#   Leave TEACHERS blank for an empty room. Lines starting with # are ignored.
+#   After editing, bump VERSION in sw.js and upload both files.
+#
+# The ID must match a shape on the map. A brand-new room number also needs a shape in
+# tools/build_campus.py and a pin in tools/build_map.py before it shows up.
+#
+# The search box, the My Classes teacher list, and the map labels all read this file.
+
+
+# ---------- 100s: main building ----------
+101        |                            | Lao
+102        |                            | Ruvalcaba
+103        |                            | K. Lee
+104        |                            | T. Tran
+105        |                            | DiDonato
+106        |                            | M. Lee
+107        |                            | E. Choi
+108        |                            | Beadel
+109        |                            | Gubernat
+110        |                            | Nadeau
+111        |                            | McKeller
+112        |                            | Wang
+113        |                            | Watson
+114        |                            |
+115        |                            | Troudy
+116        |                            | Ise
+117        |                            | Macias
+118        |                            | Chung
+119        |                            | Flannigan
+120        |                            | Dempsey
+121        |                            | Mang
+122        |                            | Pak
+123        |                            | CCNN
+124        |                            | York
+125        |                            | A. Kim
+126        |                            | H. Choi
+127        |                            | Nicoll
+128        | Teen Scene                 | McKay
+129        | ASB Workroom               |
+
+# ---------- 200s: PE ----------
+201        | 6th Grade Boys PE          | Desai
+202        | 6th Grade Girls PE         | Prudhomme
+203        |                            | Barrera
+204        | 7th/8th Grade Girls PE     | Skadsem, T. Lee
+205        | Activity Room              |
+206        | 7th/8th Grade Boys PE      | Lopez, McElroy
+207        | Gymnasium                  |
+
+# ---------- 300 building ----------
+301        |                            | Davis
+302        |                            | Bausman
+303        |                            | Barr
+
+# ---------- 400 building ----------
+401        |                            | Robertson
+402        |                            | Haro
+403        | ASB                        | Hildebrandt
+404        |                            | Najera
+405        |                            | Swartz
+406        |                            | Lew
+407        |                            | Rubio
+408        | Staff Room / Clock Tower   |
+413        |                            | Kennedy
+414        |                            | Gibbons
+415        |                            | Tronske
+416        |                            | Miller
+417        |                            | Reutzel
+418        |                            | Patterson
+419        |                            | Darby
+
+# ---------- 501 ----------
+501        | Food Services              |
+
+# ---------- offices and other spaces ----------
+admin      | 100 - Administrative Office |
+principal  | Principal                  | Cruz
+ap         | A.P.                       | Kang
+nurse      | Nurse                      |
+conf1      | Conf. #1                   |
+workroom   | Work Room                  |
+cust       | Cust.                      |
+mpr        | Multi Purpose Room         |
+stage      | Stage                      |
+library    | Library                    |
+speech     | Speech                     |
+ssra       | SSRA Office                |
+conf4      | Conf. #4                   |
+psych      | Psych                      |
+villanueva | Villanueva                 |
+ebel       | Ebel                       |
+tran       | Tran                       |
+lounge     | Staff Lounge               |
+conf2      | Conf. #2                   |
+tech3      | Tech. #3                   |
