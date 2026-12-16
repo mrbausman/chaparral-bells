@@ -176,6 +176,33 @@ main { flex: 1; padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)
 .sched tr.current td:first-child { box-shadow: inset 6px 0 0 var(--gold); }
 .sched tr.current td.t { color: var(--ink); font-weight: 700; }
 .sched tr.past td { opacity: .5; }
+.sched tr.k-transition td { background: var(--teal-tint); }
+.sched tr.k-transition td:first-child { box-shadow: inset 4px 0 0 var(--teal); }
+.sched tr.k-transition .lbl { color: var(--teal); }
+.sched .note { color: var(--ink); }
+/* rainy day switch and card */
+.rainy-switch { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; cursor: pointer; font: inherit; color: inherit; }
+.rainy-switch[aria-checked="true"] { border-color: var(--break); background: var(--break-tint); }
+.rs-text { flex: 1; display: flex; flex-direction: column; }
+.rs-title { font-weight: 700; }
+.rs-sub { font-size: 13px; color: var(--muted); }
+.rs-track { width: 48px; height: 28px; flex: none; border-radius: 999px; background: #d6cec5; position: relative; transition: background .15s; }
+.rs-knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: left .15s; }
+.rainy-switch[aria-checked="true"] .rs-track { background: var(--break); }
+.rainy-switch[aria-checked="true"] .rs-knob { left: 23px; }
+.rainy-card { border-top: 5px solid var(--break); }
+.rainy-lunch { background: var(--break-tint); border-radius: 12px; padding: 10px 12px; margin: 10px 0 4px; }
+.rl-k { font-size: 12px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--break); }
+.rl-big { font-size: 22px; font-weight: 800; margin: 2px 0; }
+.rl-look { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.rl-look input { display: block; width: 8em; height: 40px; margin-top: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font-size: 16px; background: #fff; }
+.rl-out { font-size: 14px; font-weight: 700; margin-top: 4px; min-height: 1em; }
+.grp { font-size: 15px; margin: 14px 0 0; }
+.grp.g1::before, .grp.g2::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--lunch); margin-right: 6px; }
+.other-group { margin-top: 8px; font-size: 14px; }
+.other-group summary { cursor: pointer; color: var(--maroon); font-weight: 600; padding: 6px 0; }
+.rules { margin: 0; padding-left: 20px; font-size: 14px; }
+.rules li { margin: 4px 0; }
 .upcoming { list-style: none; padding: 0; margin: 0; }
 .upcoming li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .upcoming li:first-child { border-top: 0; }
