@@ -126,7 +126,7 @@ function parseCalendar(txt) {
 /* ---------- schedule logic ---------- */
 const SCHED_SHORT = { block: 'Block Day', lateStart: 'Late Start', sixPeriod: 'Six Period Day', minimum: 'Minimum Day', promotion: 'Promotion Day' };
 function resolveRow(r, dc) {
-  const o = { start: toSecs(r.start), end: toSecs(r.end), kind: r.kind || 'class', label: r.label || '' };
+  const o = { start: toSecs(r.start), end: toSecs(r.end), kind: r.kind || 'class', label: r.label || '', note: r.note || '' };
   if (r.slot) {
     const i = +r.slot.replace('block', '') - 1;
     o.sub = r.label;
@@ -161,7 +161,7 @@ function nextSchoolDay(from) {
   return null;
 }
 function status(n) {
-  const info = dayInfo(n.date);
+  const info = rainyDay(dayInfo(n.date));
   if (info.off) return { state: 'off', info, next: nextSchoolDay(addDays(n.date, 1)) };
   const rows = info.rows, t = n.secs, last = rows[rows.length - 1];
   if (t < rows[0].start) return { state: 'before', info, nextIdx: 0, nextRow: rows[0], until: rows[0].start - t };
@@ -175,21 +175,59 @@ function status(n) {
     }
   }
 }
+/* on a rainy day (switch on, today only) Now, the map, and quick-find follow the student's rainy lunch group;
+   with no known group (no room for the class after lunch, or a room not on the seating chart) they keep the regular bells */
+function rainyDay(info) {
+  if (info.off || !rainyOn() || info.date !== now().date || !rainySched(info.key)) return info;
+  const L = rainyLunchFor(info.key, info.rotation);
+  if (!L.spot) return { ...info, rainyNoGroup: L };
+  /* lunch rows become a stop at the lunch spot; the transition is a stop at the room of the class after lunch (drop your things there) */
+  const rows = rainyRows(info.key, info.rotation, L.spot.group).map(r => r.kind === 'lunch' ? { ...r, place: L.spot.place, ep: L.spot.ep } : r.kind === 'transition' ? { ...r, dropRoom: L.room } : r);
+  return { ...info, rainy: L.spot, rows };
+}
 function classFor(row, c = S.classes) {
   if (!row) return null;
   if (row.period) { const x = c.p[row.period - 1]; return { name: x.name, teacher: x.teacher, room: x.room }; }
   if (row.kind === 'advocacy' && c.adv) return { name: 'Advocacy', teacher: c.advT || '', room: c.adv };
   return null;
 }
-function roomOf(row, c) { const x = classFor(row, c); return x && x.room ? x.room.trim() : ''; }
+/* ---------- rainy day: shown only when someone turns the switch on, and only for that day ---------- */
+const RAINY_KEY = 'cms.rainy.v1';
+let rainyDate = (() => { try { return localStorage.getItem(RAINY_KEY) || ''; } catch (e) { return ''; } })();
+function rainyOn() { return !!rainyDate && rainyDate === now().date; }
+function setRainy(on) {
+  rainyDate = on ? now().date : '';
+  try { if (on) localStorage.setItem(RAINY_KEY, rainyDate); else localStorage.removeItem(RAINY_KEY); } catch (e) { /* private mode: on until the page closes */ }
+}
+function rainySched(key) { const R = S.bells.rainy; return R && R.schedules[key] || null; }
+function lunchSpot(room) {
+  room = String(room || '').trim().replace(/^room\s*/i, '');
+  return room && S.bells.rainy.lunchSpots.find(s => s.rooms.includes(room)) || null;
+}
+/* the class after lunch decides the lunch group: 3rd Block on block days (its period comes from the rotation), Period 5 otherwise */
+function rainyLunchFor(key, rotation, c = S.classes) {
+  const what = key === 'block' ? '3rd Block' : '5th Period';
+  const period = key === 'block' ? (rotation ? rotation[2] : null) : 5;
+  const room = period ? (c.p[period - 1].room || '').trim() : '';
+  return { what, period, room, spot: lunchSpot(room) };
+}
+function rainyRows(key, rotation, group) {
+  const sch = rainySched(key), dc = rotation ? { rotation } : null;
+  return [...sch.rows, ...(group ? sch['g' + group] : [])].map(r => resolveRow(r, dc));
+}
+function spotText(s) { return `${s.group === 1 ? '1st' : '2nd'} lunch in the ${s.place}`; }
+function roomOf(row, c) { if (row.dropRoom) return row.dropRoom; const x = classFor(row, c); return x && x.room ? x.room.trim() : ''; }
 /* where the student walks from and to for the row at index k (first route of the day starts at the front) */
 function legFor(rows, k, c = S.classes) {
   for (let j = k; j < rows.length; j++) {
-    const to = roomOf(rows[j], c);
+    const to = rows[j].ep || roomOf(rows[j], c);
     if (!to) continue;
-    let from = '';
-    for (let i = j - 1; i >= 0 && !from; i--) from = roomOf(rows[i], c);
-    return { row: rows[j], idx: j, to, from: from || 'front' };
+    let from = '', fromName = '';
+    for (let i = j - 1; i >= 0 && !from; i--) {
+      if (rows[i].ep) { from = rows[i].ep; fromName = 'the ' + rows[i].place; } /* rainy day lunch spot */
+      else from = roomOf(rows[i], c);
+    }
+    return { row: rows[j], idx: j, to, from: from || 'front', fromName, place: rows[j].place || '' };
   }
   return null;
 }
@@ -205,10 +243,18 @@ function renderHeader() {
 let nowKey = '';
 function renderNow(force) {
   const n = now(), st = status(n), v = $('#view-now');
-  const key = [n.date, st.state, st.idx, st.nextIdx, S.tab, JSON.stringify(S.classes)].join('|');
+  const key = [n.date, st.state, st.idx, st.nextIdx, S.tab, rainyOn(), JSON.stringify(S.classes)].join('|');
   if (!force && key === nowKey) { tickNow(st); return; }
   nowKey = key;
   v.replaceChildren();
+  if ((st.info.rainy || st.info.rainyNoGroup) && st.state !== 'after') {
+    const lunch = st.info.rainy && st.info.rows.find(r => r.kind === 'lunch'), L = st.info.rainyNoGroup;
+    v.append(el('div', { class: 'hint rainy-hint' }, el('b', { text: '☂ Rainy day schedule is on. ' }),
+      lunch ? `Your lunch: ${spotText(st.info.rainy)}, ${fmtTime(lunch.start)} to ${fmtTime(lunch.end)}. The times below are the rainy times. `
+        : L && L.room ? `Room ${L.room} (your ${L.what}) is not on the rainy day seating chart, so the times below are the regular bells. Ask your ${L.what} teacher where to eat. `
+        : `Add your ${L.what} room in My Classes to see your rainy lunch. Until then, the times below are the regular bells. `,
+      el('a', { href: '#', onclick: (e) => { e.preventDefault(); S.bellsDate = null; S.bellsType = null; showTab('bells'); } }, 'See the rainy times')));
+  }
 
   if (st.state === 'off' || st.state === 'after') {
     const hero = el('div', { class: 'card hero' },
@@ -236,16 +282,19 @@ function renderNow(force) {
   if (st.state === 'in') {
     const r = st.row, cls = classFor(r);
     v.append(el('div', { class: 'card hero' },
-      el('h2', { text: info.rotation ? `${info.code} Block Day` : SCHED_SHORT[info.key] }),
+      el('h2', { text: (info.rainy ? '☂ Rainy ' : '') + (info.rotation ? `${info.code} Block Day` : SCHED_SHORT[info.key]) }),
       el('div', { class: 'big', text: r.label + (r.sub ? ` · ${r.sub}` : '') }),
-      cls && (cls.name || cls.room) ? el('div', { class: 'subline', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') }) : null,
+      cls && (cls.name || cls.room) ? el('div', { class: 'subline', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') })
+        : r.kind === 'lunch' && info.rainy ? el('div', { class: 'subline', text: `In the ${info.rainy.place}` })
+        : r.note ? el('div', { class: 'subline', text: r.note }) : null,
       el('div', { class: 'countdown', 'data-bind': 'left', text: fmtClock(st.left) }),
       el('div', { class: 'countdown-label', text: `left · ends at ${fmtTime(r.end)}` }),
       el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Time passed in this period' }, el('div', { 'data-bind': 'bar', style: `width:${(st.frac * 100).toFixed(1)}%` })),
       el('div', { class: 'bar-ends' }, el('span', { text: fmtTime(r.start) }), el('span', { text: fmtTime(r.end) }))));
     if (st.nextRow) {
       v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }),
-        el('div', { class: 'daytitle', text: `${st.nextRow.label}${st.nextRow.sub ? ' · ' + st.nextRow.sub : ''} at ${fmtTime(st.nextRow.start)}` })));
+        el('div', { class: 'daytitle', text: `${st.nextRow.label}${st.nextRow.sub ? ' · ' + st.nextRow.sub : ''}${st.nextRow.kind === 'lunch' && info.rainy ? ' in the ' + info.rainy.place : ''} at ${fmtTime(st.nextRow.start)}` }),
+        st.nextRow.note ? el('p', { class: 'muted small', text: st.nextRow.note }) : null));
       const leg = legFor(info.rows, st.nextIdx);
       if (leg) v.append(nextRoomCard(leg, 'Your next room', info));
     } else {
@@ -274,13 +323,13 @@ function tickNow(st) {
   if (bar && st.frac != null) bar.style.width = (st.frac * 100).toFixed(1) + '%';
 }
 function nextRoomCard(leg, title, info) {
-  const cls = classFor(leg.row), room = findRoom(leg.to);
-  const fromName = leg.from === 'front' ? 'the front of campus' : 'Room ' + leg.from;
+  const cls = classFor(leg.row), room = leg.place ? true : findRoom(leg.to);
+  const fromName = leg.fromName || (leg.from === 'front' ? 'the front of campus' : 'Room ' + leg.from);
   return el('div', { class: 'card next-card' },
-    el('h2', { text: title }),
-    el('div', { class: 'room', text: `Room ${leg.to}` }),
+    el('h2', { text: leg.place ? 'Rainy day lunch spot' : title }),
+    el('div', { class: 'room', text: leg.place || `Room ${leg.to}` }),
     el('dl', { class: 'kv' },
-      el('dt', { text: 'Class' }), el('dd', { text: (cls && cls.name) || leg.row.label }),
+      el('dt', { text: leg.place ? 'For' : 'Class' }), el('dd', { text: (cls && cls.name) || leg.row.label }),
       cls && cls.teacher ? [el('dt', { text: 'Teacher' }), el('dd', { text: cls.teacher })] : null,
       el('dt', { text: 'When' }), el('dd', { text: `${leg.row.label} at ${fmtTime(leg.row.start)}` })),
     room ? null : el('p', { class: 'hint', text: `Room "${leg.to}" is not on the campus map. Check the room number in My Classes.` }),
@@ -308,42 +357,39 @@ function renderBells() {
   v.append(el('div', { class: 'seg', role: 'group', 'aria-label': 'Schedule type' }, types.map(([k, label]) =>
     el('button', { 'aria-pressed': String(S.bellsType === k), onclick: () => { S.bellsType = k; renderBells(); } }, label))));
 
-  const card = el('div', { class: 'card' });
-  let rows, isToday = false;
+  /* rainy day switch: off by default, and it never turns itself on (it stays on for the rest of the day it was turned on) */
+  const rainy = rainyOn();
+  v.append(el('button', { class: 'rainy-switch', role: 'switch', 'aria-checked': String(rainy), onclick: () => { setRainy(!rainy); nowKey = ''; renderBells(); } },
+    el('span', { class: 'rs-text' }, el('span', { class: 'rs-title', text: '☂ Rainy day schedule' }),
+      el('span', { class: 'rs-sub', text: rainy ? 'On for today only. Tap to turn off.' : 'Turn on only when the school announces a rainy day.' })),
+    el('span', { class: 'rs-track', 'aria-hidden': 'true' }, el('span', { class: 'rs-knob' }))));
+
+  const card = el('div', { class: 'card' + (rainy ? ' rainy-card' : '') });
+  let rows = null, isToday = false, key = null, rotation = null, mine = !S.bellsType;
   if (S.bellsType) {
-    const sch = S.bells.schedules[S.bellsType];
-    card.append(el('div', { class: 'daytitle', text: sch.name }),
-      S.bellsType === 'block' ? el('div', { class: 'muted small', text: 'Which periods meet in each block depends on the day (A1, A3, A5, B2, B4, or B6).' }) : '');
+    key = S.bellsType;
+    const sch = S.bells.schedules[key];
+    card.append(el('div', { class: 'daytitle', text: rainy && rainySched(key) ? rainySched(key).name : sch.name }),
+      key === 'block' ? el('div', { class: 'muted small', text: 'Which periods meet in each block depends on the day (A1, A3, A5, B2, B4, or B6).' }) : '');
     rows = sch.rows.map(r => resolveRow(r, null));
   } else {
     const info = dayInfo(ds);
     isToday = ds === n.date;
     card.append(el('div', { class: 'daytitle', text: `${relDay(ds, n.date) === 'Today' ? 'Today, ' : ''}${fmtDate(ds, { year: true })}` }),
-      el('div', { class: 'muted', text: dayTitle(info) + (info.note && !info.off ? ' · ' + info.note : '') }));
+      el('div', { class: 'muted', text: (rainy && !info.off && rainySched(info.key) ? '☂ Rainy Day · ' : '') + dayTitle(info) + (info.note && !info.off ? ' · ' + info.note : '') }));
     if (info.off) {
       const nx = nextSchoolDay(addDays(ds, 1));
       card.append(el('p', { text: info.outside ? `This date is outside the ${S.cal.year} calendar.` : 'No school on this day.' }),
         nx ? el('button', { class: 'btn secondary small', onclick: () => { S.bellsDate = nx.date; renderBells(); } }, `Next school day: ${fmtDate(nx.date, { short: true })}`) : '');
-    } else rows = info.rows;
+    } else { rows = info.rows; key = info.key; rotation = info.rotation; }
   }
-  if (rows) {
-    const st = isToday ? status(n) : null;
-    const tb = el('tbody');
-    rows.forEach((r, i) => {
-      const cls = S.bellsType ? null : classFor(r);
-      let state = '';
-      if (st) {
-        if (st.state === 'in' && st.idx === i) state = 'current';
-        else if (st.state === 'after' || (n.secs >= r.end)) state = 'past';
-      }
-      tb.append(el('tr', { class: [state, r.kind !== 'class' ? 'minor' : '', 'k-' + r.kind].join(' ').trim(), 'aria-current': state === 'current' ? 'time' : null },
-        el('td', { class: 't', text: `${fmtTime(r.start)} – ${fmtTime(r.end)}` }),
-        el('td', {}, el('div', { class: 'lbl', text: r.label + (r.sub && r.period ? ` · ${r.sub}` : '') }),
-          cls && (cls.name || cls.room) ? el('div', { class: 'cls', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') }) : null)));
-    });
-    card.append(el('table', { class: 'sched' }, tb));
+  if (rows && rainy && rainySched(key)) renderRainy(card, key, rotation, mine, isToday, n);
+  else if (rows) {
+    if (rainy) card.append(el('p', { class: 'hint', text: `There is no rainy day version of the ${SCHED_SHORT[key]} schedule, because it has no lunch. Use the regular times.` }));
+    card.append(schedTable(rows, isToday ? n : null, mine));
   }
   v.append(card);
+  if (rows && rainy && rainySched(key)) v.append(rainyRulesCard());
 
   // coming up: next 10 school days, special ones marked
   const up = el('ul', { class: 'upcoming' });
@@ -368,6 +414,65 @@ function renderBells() {
   }
   v.append(el('div', { class: 'card' }, el('h2', { text: 'Coming up' }), up));
   v.append(el('p', { class: 'muted small', text: `Calendar ${S.cal.year}. ${S.bells.updated}. Times are Pacific time.` }));
+}
+
+/* one schedule table; n (today's clock) marks the current and past rows; mine adds the student's class under each period */
+function schedTable(rows, n, mine) {
+  const tb = el('tbody');
+  for (const r of rows) {
+    const cls = mine ? classFor(r) : null;
+    const state = !n ? '' : (n.secs >= r.start && n.secs < r.end) ? 'current' : n.secs >= r.end ? 'past' : '';
+    tb.append(el('tr', { class: [state, r.kind !== 'class' ? 'minor' : '', 'k-' + r.kind].join(' ').trim(), 'aria-current': state === 'current' ? 'time' : null },
+      el('td', { class: 't', text: `${fmtTime(r.start)} – ${fmtTime(r.end)}` }),
+      el('td', {}, el('div', { class: 'lbl', text: r.label + (r.sub && r.period ? ` · ${r.sub}` : '') }),
+        cls && (cls.name || cls.room) ? el('div', { class: 'cls', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') }) : null,
+        r.note ? el('div', { class: 'cls note', text: r.note }) : null)));
+  }
+  return el('table', { class: 'sched' }, tb);
+}
+function rainyGroupRows(key, rotation, g) { const dc = rotation ? { rotation } : null; return rainySched(key)['g' + g].map(r => resolveRow(r, dc)); }
+function renderRainy(card, key, rotation, mine, isToday, n) {
+  const L = mine ? rainyLunchFor(key, rotation) : { what: key === 'block' ? '3rd Block' : '5th Period' }, spot = L.spot || null;
+  const clock = isToday ? n : null;
+  const box = el('div', { class: 'rainy-lunch' });
+  if (spot) {
+    box.append(el('div', { class: 'rl-k', text: 'Your rainy day lunch' }),
+      el('div', { class: 'rl-big', text: `${spot.group === 1 ? '1st' : '2nd'} lunch · ${spot.place}` }),
+      el('div', { class: 'small', text: `Your class after lunch (${L.what}${key === 'block' ? ', Period ' + L.period : ''}) is in Room ${L.room}.` }),
+      findRoom(L.room) ? el('button', { class: 'btn small', style: 'margin-top:8px', onclick: () => { showTab('map'); MapView.route('room:' + L.room, spot.ep); } }, `Route from Room ${L.room} to the ${spot.place}`) : null);
+  } else {
+    let why = S.bells.rainy.afterLunch;
+    if (mine && L.period && L.room) why = `Room ${L.room} (your ${L.what}) is not on the rainy day seating chart. Ask your ${L.what} teacher where to eat.`;
+    else if (mine && L.period) why += ` Add your Period ${L.period} room in My Classes and the app will tell you.`;
+    box.append(el('div', { class: 'rl-k', text: 'Which lunch is mine?' }), el('div', { class: 'small', text: why }));
+  }
+  box.append(roomLookup());
+  card.append(box);
+  if (spot) {
+    const other = spot.group === 1 ? 2 : 1;
+    card.append(schedTable(rainyRows(key, rotation, spot.group), clock, mine),
+      el('details', { class: 'other-group' }, el('summary', { text: `See the ${other === 1 ? '1st' : '2nd'} lunch times` }), schedTable(rainyGroupRows(key, rotation, other), clock, false)));
+  } else {
+    card.append(schedTable(rainyRows(key, rotation, 0), clock, mine),
+      el('h3', { class: 'grp g1', text: '1st lunch' }), schedTable(rainyGroupRows(key, rotation, 1), clock, mine),
+      el('h3', { class: 'grp g2', text: '2nd lunch' }), schedTable(rainyGroupRows(key, rotation, 2), clock, mine));
+  }
+}
+/* anyone (a teacher too) can type a room to see where that class eats */
+function roomLookup() {
+  const out = el('div', { class: 'rl-out', 'aria-live': 'polite' });
+  const inp = el('input', { inputmode: 'numeric', autocomplete: 'off', placeholder: 'e.g. 302', 'aria-label': 'Room of the class after lunch' });
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim().replace(/^room\s*/i, ''), s = lunchSpot(q);
+    out.textContent = !q ? '' : s ? `Room ${q}: ${spotText(s)}.` : findRoom(q) ? `Room ${q} is not on the rainy day seating chart. Ask your teacher or the office.` : q.length >= 3 ? `No Room ${q} on the map.` : '';
+  });
+  return el('label', { class: 'rl-look' }, el('span', { text: 'Check a room (the class after lunch)' }), inp, out);
+}
+function rainyRulesCard() {
+  const R = S.bells.rainy;
+  return el('div', { class: 'card' }, el('h2', { text: 'Rainy day lunch rules' }),
+    el('ul', { class: 'rules' }, R.rules.map(t => el('li', { text: t }))),
+    el('p', { class: 'muted small', text: `${R.updated}. The school announces rainy days; this switch never turns on by itself.` }));
 }
 
 /* ---------- My Classes view ---------- */
@@ -522,7 +627,7 @@ function epLabel(ep) {
   const r = ep.startsWith('room:') && findRoom(ep.slice(5));
   return r && S.map.showTeacherNames && r.teachers.length ? `${E.name} · ${r.teachers[0]}` : E.name;
 }
-function endpointOfRoom(id) { return id === 'front' ? 'place:front' : 'room:' + id; }
+function endpointOfRoom(id) { return id === 'front' ? 'place:front' : id.startsWith('place:') ? id : 'room:' + id; }
 function search(q) {
   q = q.trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/, '').replace(/^room\s*/, '');
   if (!q) return [];
@@ -591,9 +696,10 @@ function nearestRestroom(fromEp) {
 /* where the student probably is right now (for quick-find routes) */
 function currentSpot() {
   const n = now(), st = status(n);
+  if (st.state === 'in' && st.row.ep) return st.row.ep;
   if (st.state === 'in') { const r = roomOf(st.row); if (r && findRoom(r)) return 'room:' + r; }
   if (st.state === 'passing') {
-    for (let i = st.nextIdx - 1; i >= 0; i--) { const r = roomOf(st.info.rows[i]); if (r && findRoom(r)) return 'room:' + r; }
+    for (let i = st.nextIdx - 1; i >= 0; i--) { if (st.info.rows[i].ep) return st.info.rows[i].ep; const r = roomOf(st.info.rows[i]); if (r && findRoom(r)) return 'room:' + r; }
   }
   return 'place:front';
 }
@@ -930,7 +1036,7 @@ const MapView = {
     let leg = null;
     if (st.state === 'before' || st.state === 'passing') leg = legFor(st.info.rows, st.nextIdx);
     else if (st.state === 'in' && st.nextIdx >= 0) leg = legFor(st.info.rows, st.nextIdx);
-    if (leg && findRoom(leg.to)) this.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to));
+    if (leg && (leg.place || findRoom(leg.to))) this.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to));
     else this.fit(S.schoolBox || S.campusBox || [[0, 0], [S.map.image.width, S.map.image.height]], 0, 4);
   },
 };
