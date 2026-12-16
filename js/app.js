@@ -526,14 +526,14 @@ function endpointOfRoom(id) { return id === 'front' ? 'place:front' : 'room:' + 
 function search(q) {
   q = q.trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/, '').replace(/^room\s*/, '');
   if (!q) return [];
-  const out = [];
+  const out = [], named = [];
   for (const r of S.map.rooms) {
     if (r.id.startsWith(q)) out.push({ ep: 'room:' + r.id, text: `Room ${r.id}${r.name ? ' · ' + r.name : ''}${S.map.showTeacherNames && r.teachers.length ? ' · ' + r.teachers.join(', ') : ''}` });
     else if (S.map.showTeacherNames) for (const t of r.teachers) if (lastName(t).startsWith(q) || t.toLowerCase().startsWith(q)) out.push({ ep: 'room:' + r.id, text: `${t} · Room ${r.id}` });
-    if (r.name && r.name.toLowerCase().includes(q) && !out.some(o => o.ep === 'room:' + r.id)) out.push({ ep: 'room:' + r.id, text: `${r.name} · Room ${r.id}` });
+    if (r.name && r.name.toLowerCase().includes(q) && !out.some(o => o.ep === 'room:' + r.id)) named.push({ ep: 'room:' + r.id, text: `${r.name} · Room ${r.id}` });
   }
   for (const p of S.map.places) if (p.label.toLowerCase().includes(q) || p.search.split(' ').some(w => w.startsWith(q))) out.push({ ep: 'place:' + p.id, text: p.label });
-  return out.slice(0, 10);
+  return out.concat(named).slice(0, 10);
 }
 
 /* ---------- graph routing (Dijkstra) ---------- */
