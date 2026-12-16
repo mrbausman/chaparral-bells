@@ -16,7 +16,7 @@ For students, families, and staff. The app works on any phone, tablet, Chromeboo
 
 **My Classes.** Type your class, teacher, and room for Periods 1 to 6. Typing a teacher's last name fills in their room. Add your Advocacy (homeroom) teacher too; their room fills in the same way. Your classes are saved **only on this device**; nobody else can see them.
 
-**Map.** Search for a teacher, a room number, or a place (Library, Nurse, Counselors, Front Office, restrooms, and more), or tap a quick button. Pick a start and an end to see the walking route and a rough walk time. Use **+**, **−**, or pinch to zoom, and **⤢** to see the whole campus. The app never uses your location.
+**Map.** Search for a teacher, a room number, or a place (Library, Nurse, Counselors, Front Office, restrooms, the Lunch Tables, the Quad Stage, the Amphitheater, the Red Tables, Lost and Found, and more), or tap a quick button. You can also tap a room or a place on the map. Pick a start and an end to see the walking route and a rough walk time. Doors show as small gaps in the walls, with a thin arc for the way they swing. Use **+**, **−**, or pinch to zoom, and **⤢** to see the whole campus. The app never uses your location.
 
 ## Open House and Back to School Night
 
@@ -32,6 +32,6 @@ Students can also start the tour themselves with **Start Open House mode** on th
 
 ## For staff
 
-- The bell times and calendar come from the school's published Bell Schedule and Block Calendar. If something looks wrong (a day type, a time, a room, or a teacher's name), tell the person who maintains the app; the fix is a small text-file change.
+- The bell times and calendar come from the school's published Bell Schedule and Block Calendar. If something looks wrong (a day type, a time, a room, a teacher's name, or a spot on the map), tell the person who maintains the app; the fix is a small text-file change. Room names and teachers are all in one file, `data/rooms.txt`.
 - To show the schedule in class, open the **Bells** tab on the classroom computer or projector.
 - Students do not need an account, and the app does not collect any student information.
