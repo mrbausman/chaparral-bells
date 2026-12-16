@@ -1,0 +1,827 @@
+/* Chaparral Middle School: bells, my classes, and campus map.
+   Plain JavaScript, no build step. Data lives in data/ (bells.json, calendar.txt, map.json).
+   Everything a student types is kept in this browser's localStorage only. */
+'use strict';
+
+const TZ = 'America/Los_Angeles';
+const STORE_KEY = 'cms.classes.v1';
+const M_PER_PX = 0.07;        // rough map scale (a classroom is about 136 px wide, about 9.5 m)
+const WALK_M_PER_S = 1.2;
+
+/* ---------- tiny DOM helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  return e;
+}
+function listJoin(a) {
+  if (a.length < 3) return a.join(' and ');
+  return a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1];
+}
+
+/* ---------- clock (always America/Los_Angeles) ---------- */
+const params = new URLSearchParams(location.search);
+const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$|\.test$/.test(location.hostname);
+let fake = null;
+if (isLocalDev && params.get('now')) {
+  const m = params.get('now').match(/^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/);
+  if (m) fake = { base: Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 7), +(m[5] || 0), +(m[6] || 0)), t0: Date.now(), speed: +(params.get('speed') || 1) };
+}
+const laFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function isoUTC(d) { return d.toISOString().slice(0, 10); }
+function now() {
+  if (fake) {
+    const d = new Date(fake.base + (Date.now() - fake.t0) * fake.speed);
+    return { date: isoUTC(d), secs: d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds() + d.getUTCMilliseconds() / 1000 };
+  }
+  const real = new Date(), p = {};
+  for (const x of laFmt.formatToParts(real)) p[x.type] = x.value;
+  return { date: `${p.year}-${p.month}-${p.day}`, secs: (+p.hour % 24) * 3600 + +p.minute * 60 + +p.second + real.getMilliseconds() / 1000 };
+}
+function addDays(ds, n) { const [y, m, d] = ds.split('-').map(Number); return isoUTC(new Date(Date.UTC(y, m - 1, d + n))); }
+function weekday(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); }
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDate(ds, opt = {}) {
+  const [y, m, d] = ds.split('-').map(Number);
+  const wd = DAYS[weekday(ds)];
+  return `${opt.short ? wd.slice(0, 3) : wd}, ${MONTHS[m - 1]} ${d}${opt.year ? ', ' + y : ''}`;
+}
+function relDay(ds, today) {
+  if (ds === today) return 'Today';
+  if (ds === addDays(today, 1)) return 'Tomorrow';
+  return fmtDate(ds);
+}
+function toSecs(hm) { const [h, m] = hm.split(':').map(Number); return h * 3600 + m * 60; }
+function fmtTime(secs) {
+  let h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60);
+  const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+  return `${h}:${String(m).padStart(2, '0')} ${ap}`;
+}
+function fmtClock(secs) {
+  secs = Math.max(0, Math.ceil(secs));
+  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+function fmtWords(secs) {
+  const mins = Math.ceil(secs / 60);
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} hr ${m} min` : `${h} hr`;
+}
+
+/* ---------- state ---------- */
+const S = { bells: null, cal: null, map: null, classes: loadClasses(), shared: null, tab: 'now', bellsDate: null, bellsType: null };
+
+function emptyClasses() { return { p: Array.from({ length: 6 }, () => ({ name: '', teacher: '', room: '' })), adv: '', advT: '' }; }
+function loadClasses() {
+  try {
+    const c = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (c && Array.isArray(c.p) && c.p.length === 6) return c;
+  } catch (e) { /* ignore */ }
+  return emptyClasses();
+}
+function saveClasses() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S.classes)); } catch (e) { /* private mode */ } }
+function hasClasses(c = S.classes) { return c.p.some(x => x.name || x.room || x.teacher) || !!c.adv || !!c.advT; }
+
+/* ---------- data ---------- */
+async function getText(url) {
+  const r = await fetch(url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  return r.text();
+}
+function parseCalendar(txt) {
+  const cal = { days: {}, semesters: [], year: '' };
+  for (const raw of txt.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const t = line.split(/\s+/);
+    if (t[0] === '@year') { cal.year = t[1]; continue; }
+    if (t[0] === '@semester') { cal.semesters.push({ n: t[1], start: t[2], end: t[3] }); continue; }
+    const code = (t[1] || '').toUpperCase(), note = t.slice(2).join(' ');
+    if (t[0].includes('..')) {
+      const [a, b] = t[0].split('..');
+      for (let d = a; d <= b; d = addDays(d, 1)) cal.days[d] = { code, note };
+    } else cal.days[t[0]] = { code, note };
+  }
+  const dates = Object.keys(cal.days).sort();
+  cal.first = dates[0]; cal.last = dates[dates.length - 1];
+  return cal;
+}
+
+/* ---------- schedule logic ---------- */
+const SCHED_SHORT = { block: 'Block Day', lateStart: 'Late Start', sixPeriod: 'Six Period Day', minimum: 'Minimum Day', promotion: 'Promotion Day' };
+function resolveRow(r, dc) {
+  const o = { start: toSecs(r.start), end: toSecs(r.end), kind: r.kind || 'class', label: r.label || '' };
+  if (r.slot) {
+    const i = +r.slot.replace('block', '') - 1;
+    o.sub = r.label;
+    o.period = dc && dc.rotation ? dc.rotation[i] : null;
+    o.label = o.period ? `Period ${o.period}` : r.label;
+  } else if (r.period) { o.period = r.period; o.label = `Period ${r.period}`; }
+  return o;
+}
+function dayInfo(ds) {
+  const e = S.cal.days[ds], wd = weekday(ds);
+  if (!e) {
+    if (wd === 0 || wd === 6) return { date: ds, off: true, reason: 'Weekend' };
+    if (ds < S.cal.first || ds > S.cal.last) return { date: ds, off: true, reason: 'No school scheduled', outside: true };
+    return { date: ds, off: true, reason: 'No school' };
+  }
+  const dc = S.bells.dayCodes[e.code];
+  if (!dc) return { date: ds, off: true, reason: `Unknown day code "${e.code}"`, note: e.note };
+  if (!dc.schedule) return { date: ds, off: true, reason: e.note || 'No school', code: e.code };
+  const sch = S.bells.schedules[dc.schedule];
+  return { date: ds, off: false, code: e.code, note: e.note, key: dc.schedule, name: sch.name, rotation: dc.rotation || null, rows: sch.rows.map(r => resolveRow(r, dc)) };
+}
+function dayTitle(info) {
+  if (info.off) return info.reason;
+  if (info.rotation) return `${info.code} Block Day: Periods ${listJoin(info.rotation.map(String))}`;
+  return SCHED_SHORT[info.key] || info.name;
+}
+function nextSchoolDay(from) {
+  for (let i = 0, d = from; i < 200; i++, d = addDays(d, 1)) {
+    const info = dayInfo(d);
+    if (!info.off) return info;
+  }
+  return null;
+}
+function status(n) {
+  const info = dayInfo(n.date);
+  if (info.off) return { state: 'off', info, next: nextSchoolDay(addDays(n.date, 1)) };
+  const rows = info.rows, t = n.secs, last = rows[rows.length - 1];
+  if (t < rows[0].start) return { state: 'before', info, nextIdx: 0, nextRow: rows[0], until: rows[0].start - t };
+  if (t >= last.end) return { state: 'after', info, next: nextSchoolDay(addDays(n.date, 1)) };
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (t >= r.start && t < r.end) return { state: 'in', info, idx: i, row: r, nextIdx: i + 1 < rows.length ? i + 1 : -1, nextRow: rows[i + 1] || null, left: r.end - t, frac: (t - r.start) / (r.end - r.start) };
+    if (t < r.start) {
+      const p = rows[i - 1];
+      return { state: 'passing', info, prevRow: p, nextIdx: i, nextRow: r, until: r.start - t, frac: (t - p.end) / (r.start - p.end) };
+    }
+  }
+}
+function classFor(row, c = S.classes) {
+  if (!row) return null;
+  if (row.period) { const x = c.p[row.period - 1]; return { name: x.name, teacher: x.teacher, room: x.room }; }
+  if (row.kind === 'advocacy' && c.adv) return { name: 'Advocacy', teacher: c.advT || '', room: c.adv };
+  return null;
+}
+function roomOf(row, c) { const x = classFor(row, c); return x && x.room ? x.room.trim() : ''; }
+/* where the student walks from and to for the row at index k (first route of the day starts at the front) */
+function legFor(rows, k, c = S.classes) {
+  for (let j = k; j < rows.length; j++) {
+    const to = roomOf(rows[j], c);
+    if (!to) continue;
+    let from = '';
+    for (let i = j - 1; i >= 0 && !from; i--) from = roomOf(rows[i], c);
+    return { row: rows[j], idx: j, to, from: from || 'front' };
+  }
+  return null;
+}
+
+/* ---------- header ---------- */
+function renderHeader() {
+  const n = now(), info = dayInfo(n.date);
+  $('#headerDay').textContent = `${fmtDate(n.date)} · ${info.off ? info.reason : dayTitle(info).split(':')[0]}`;
+  if (fake) { const tc = $('#testClock'); tc.hidden = false; tc.textContent = 'TEST ' + fmtTime(n.secs); }
+}
+
+/* ---------- Now view ---------- */
+let nowKey = '';
+function renderNow(force) {
+  const n = now(), st = status(n), v = $('#view-now');
+  const key = [n.date, st.state, st.idx, st.nextIdx, S.tab, JSON.stringify(S.classes)].join('|');
+  if (!force && key === nowKey) { tickNow(st); return; }
+  nowKey = key;
+  v.replaceChildren();
+
+  if (st.state === 'off' || st.state === 'after') {
+    const hero = el('div', { class: 'card hero' },
+      el('h2', { text: st.state === 'off' ? fmtDate(n.date) : 'School is out' }),
+      el('div', { class: 'big', text: st.state === 'off' ? (/^no school/i.test(st.info.reason) ? st.info.reason : `No school: ${st.info.reason}`) : 'See you next school day!' }));
+    v.append(hero);
+    if (st.next) {
+      const first = st.next.rows[0];
+      v.append(el('div', { class: 'card' },
+        el('h2', { text: 'Next school day' }),
+        el('div', { class: 'daytitle', text: relDay(st.next.date, n.date) }),
+        el('div', { class: 'muted', text: `${dayTitle(st.next)}${st.next.note ? ' · ' + st.next.note : ''}` }),
+        el('p', {}, `First bell at `, el('b', { text: fmtTime(first.start) }), `, school ends at `, el('b', { text: fmtTime(st.next.rows[st.next.rows.length - 1].end) }), '.'),
+        el('button', { class: 'btn secondary', onclick: () => { S.bellsDate = st.next.date; S.bellsType = null; showTab('bells'); } }, 'See that bell schedule')));
+      const leg = legFor(st.next.rows, 0);
+      if (leg) v.append(nextRoomCard(leg, `First class ${relDay(st.next.date, n.date).toLowerCase() === 'tomorrow' ? 'tomorrow' : 'that day'}`, st.next));
+    } else {
+      v.append(el('div', { class: 'card' }, el('p', { text: 'There are no more school days on this calendar. Check back when the new calendar is posted.' })));
+    }
+    if (!hasClasses()) v.append(setupHint());
+    return;
+  }
+
+  const info = st.info;
+  if (st.state === 'in') {
+    const r = st.row, cls = classFor(r);
+    v.append(el('div', { class: 'card hero' },
+      el('h2', { text: info.rotation ? `${info.code} Block Day` : SCHED_SHORT[info.key] }),
+      el('div', { class: 'big', text: r.label + (r.sub ? ` · ${r.sub}` : '') }),
+      cls && (cls.name || cls.room) ? el('div', { class: 'subline', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') }) : null,
+      el('div', { class: 'countdown', 'data-bind': 'left', text: fmtClock(st.left) }),
+      el('div', { class: 'countdown-label', text: `left · ends at ${fmtTime(r.end)}` }),
+      el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Time passed in this period' }, el('div', { 'data-bind': 'bar', style: `width:${(st.frac * 100).toFixed(1)}%` })),
+      el('div', { class: 'bar-ends' }, el('span', { text: fmtTime(r.start) }), el('span', { text: fmtTime(r.end) }))));
+    if (st.nextRow) {
+      v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }),
+        el('div', { class: 'daytitle', text: `${st.nextRow.label}${st.nextRow.sub ? ' · ' + st.nextRow.sub : ''} at ${fmtTime(st.nextRow.start)}` })));
+      const leg = legFor(info.rows, st.nextIdx);
+      if (leg) v.append(nextRoomCard(leg, 'Your next room', info));
+    } else {
+      v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }), el('div', { class: 'daytitle', text: `School ends at ${fmtTime(r.end)}` })));
+    }
+  } else {
+    // before school or passing
+    const nr = st.nextRow;
+    v.append(el('div', { class: 'card hero' },
+      el('h2', { text: st.state === 'before' ? `Today · ${info.rotation ? info.code + ' Block Day' : SCHED_SHORT[info.key]}` : 'Passing period' }),
+      el('div', { class: 'big', text: st.state === 'before' ? `School starts at ${fmtTime(nr.start)}` : `Next: ${nr.label}${nr.sub ? ' · ' + nr.sub : ''}` }),
+      info.note ? el('div', { class: 'subline', text: info.note }) : null,
+      el('div', { class: 'countdown', 'data-bind': 'left', text: fmtClock(st.until) }),
+      el('div', { class: 'countdown-label', text: st.state === 'before' ? `until the first bell` : `until ${nr.label} starts at ${fmtTime(nr.start)}` }),
+      st.state === 'passing' ? el('div', { class: 'bar' }, el('div', { 'data-bind': 'bar', style: `width:${(st.frac * 100).toFixed(1)}%` })) : null));
+    const leg = legFor(info.rows, st.nextIdx);
+    if (leg) v.append(nextRoomCard(leg, st.state === 'before' ? 'First class' : 'Go to', info));
+  }
+  if (info.rotation && st.state !== 'after') v.append(el('p', { class: 'muted small', text: `Today's blocks: Periods ${listJoin(info.rotation.map(String))}. Advocacy is after 1st Block.` }));
+  if (!hasClasses()) v.append(setupHint());
+  v.append(el('button', { class: 'btn ghost', onclick: () => { S.bellsDate = null; S.bellsType = null; showTab('bells'); } }, `See today's full bell schedule`));
+}
+function tickNow(st) {
+  const left = $('#view-now [data-bind=left]'), bar = $('#view-now [data-bind=bar]');
+  if (left) left.textContent = fmtClock(st.state === 'in' ? st.left : st.until);
+  if (bar && st.frac != null) bar.style.width = (st.frac * 100).toFixed(1) + '%';
+}
+function nextRoomCard(leg, title, info) {
+  const cls = classFor(leg.row), room = findRoom(leg.to);
+  const fromName = leg.from === 'front' ? 'the front of campus' : 'Room ' + leg.from;
+  return el('div', { class: 'card next-card' },
+    el('h2', { text: title }),
+    el('div', { class: 'room', text: `Room ${leg.to}` }),
+    el('dl', { class: 'kv' },
+      el('dt', { text: 'Class' }), el('dd', { text: (cls && cls.name) || leg.row.label }),
+      cls && cls.teacher ? [el('dt', { text: 'Teacher' }), el('dd', { text: cls.teacher })] : null,
+      el('dt', { text: 'When' }), el('dd', { text: `${leg.row.label} at ${fmtTime(leg.row.start)}` })),
+    room ? null : el('p', { class: 'hint', text: `Room "${leg.to}" is not on the campus map. Check the room number in My Classes.` }),
+    el('div', { class: 'row', style: 'margin-top:12px' },
+      el('button', { class: 'btn', disabled: !room, onclick: () => { showTab('map'); MapView.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to)); } },
+        leg.from === leg.to ? 'Show on map' : `Route from ${fromName}`)));
+}
+function setupHint() {
+  return el('div', { class: 'hint' }, 'Add your classes in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); showTab('classes'); } }, 'My Classes'), ' to see which room to go to next. They stay on this device only.');
+}
+
+/* ---------- Bells view ---------- */
+function renderBells() {
+  const v = $('#view-bells'), n = now();
+  const ds = S.bellsDate || n.date;
+  v.replaceChildren();
+  const dateInput = el('input', { type: 'date', value: ds, 'aria-label': 'Pick a date', onchange: (e) => { if (e.target.value) { S.bellsDate = e.target.value; S.bellsType = null; renderBells(); } } });
+  v.append(el('div', { class: 'datebar' },
+    el('button', { class: 'iconbtn', 'aria-label': 'Previous day', onclick: () => { S.bellsDate = addDays(ds, -1); S.bellsType = null; renderBells(); } }, '‹'),
+    dateInput,
+    el('button', { class: 'iconbtn', 'aria-label': 'Next day', onclick: () => { S.bellsDate = addDays(ds, 1); S.bellsType = null; renderBells(); } }, '›'),
+    el('button', { class: 'btn secondary small', onclick: () => { S.bellsDate = null; S.bellsType = null; renderBells(); } }, 'Today')));
+
+  const types = [[null, 'This date'], ['block', 'Block'], ['lateStart', 'Late Start'], ['sixPeriod', 'Six Period'], ['minimum', 'Minimum'], ['promotion', 'Promotion']];
+  v.append(el('div', { class: 'seg', role: 'group', 'aria-label': 'Schedule type' }, types.map(([k, label]) =>
+    el('button', { 'aria-pressed': String(S.bellsType === k), onclick: () => { S.bellsType = k; renderBells(); } }, label))));
+
+  const card = el('div', { class: 'card' });
+  let rows, isToday = false;
+  if (S.bellsType) {
+    const sch = S.bells.schedules[S.bellsType];
+    card.append(el('div', { class: 'daytitle', text: sch.name }),
+      S.bellsType === 'block' ? el('div', { class: 'muted small', text: 'Which periods meet in each block depends on the day (A1, A3, A5, B2, B4, or B6).' }) : '');
+    rows = sch.rows.map(r => resolveRow(r, null));
+  } else {
+    const info = dayInfo(ds);
+    isToday = ds === n.date;
+    card.append(el('div', { class: 'daytitle', text: `${relDay(ds, n.date) === 'Today' ? 'Today, ' : ''}${fmtDate(ds, { year: true })}` }),
+      el('div', { class: 'muted', text: dayTitle(info) + (info.note && !info.off ? ' · ' + info.note : '') }));
+    if (info.off) {
+      const nx = nextSchoolDay(addDays(ds, 1));
+      card.append(el('p', { text: info.outside ? `This date is outside the ${S.cal.year} calendar.` : 'No school on this day.' }),
+        nx ? el('button', { class: 'btn secondary small', onclick: () => { S.bellsDate = nx.date; renderBells(); } }, `Next school day: ${fmtDate(nx.date, { short: true })}`) : '');
+    } else rows = info.rows;
+  }
+  if (rows) {
+    const st = isToday ? status(n) : null;
+    const tb = el('tbody');
+    rows.forEach((r, i) => {
+      const cls = S.bellsType ? null : classFor(r);
+      let state = '';
+      if (st) {
+        if (st.state === 'in' && st.idx === i) state = 'current';
+        else if (st.state === 'after' || (n.secs >= r.end)) state = 'past';
+      }
+      tb.append(el('tr', { class: [state, r.kind !== 'class' ? 'minor' : '', 'k-' + r.kind].join(' ').trim(), 'aria-current': state === 'current' ? 'time' : null },
+        el('td', { class: 't', text: `${fmtTime(r.start)} – ${fmtTime(r.end)}` }),
+        el('td', {}, el('div', { class: 'lbl', text: r.label + (r.sub && r.period ? ` · ${r.sub}` : '') }),
+          cls && (cls.name || cls.room) ? el('div', { class: 'cls', text: [cls.name, cls.room && 'Room ' + cls.room, cls.teacher].filter(Boolean).join(' · ') }) : null)));
+    });
+    card.append(el('table', { class: 'sched' }, tb));
+  }
+  v.append(card);
+
+  // coming up: next 10 school days, special ones marked
+  const up = el('ul', { class: 'upcoming' });
+  let d = n.date, count = 0;
+  for (let i = 0; i < 60 && count < 10; i++, d = addDays(d, 1)) {
+    const info = dayInfo(d), e = S.cal.days[d];
+    if (info.off && !(e && e.code === 'OFF')) continue;
+    const sameOff = (x) => S.cal.days[x] && S.cal.days[x].code === 'OFF' && S.cal.days[x].note === e.note;
+    if (info.off && d !== n.date && sameOff(addDays(d, -1))) continue;   // a break shows once
+    let label = relDay(d, n.date) === 'Today' ? 'Today' : fmtDate(d, { short: true });
+    if (info.off) {   // a multi-day break: "Dec 21–Jan 4"
+      let z = d; while (sameOff(addDays(z, 1))) z = addDays(z, 1);
+      const md = (x) => fmtDate(x).split(', ')[1];
+      if (z !== d) label = (d === n.date ? 'Today' : md(d)) + '–' + md(z);
+    }
+    count++;
+    const special = !info.off && !info.rotation;
+    up.append(el('li', {},
+      el('span', { class: 'd', text: label }),
+      el('span', {}, el('span', { class: 'chip' + (info.off ? ' off' : special ? ' special' : ' day-' + info.code[0].toLowerCase()), text: info.off ? 'No school' : info.code }), ' ',
+        info.off ? info.reason : (special ? SCHED_SHORT[info.key] : `Periods ${listJoin(info.rotation.map(String))}`) + (info.note ? ` · ${info.note}` : ''))));
+  }
+  v.append(el('div', { class: 'card' }, el('h2', { text: 'Coming up' }), up));
+  v.append(el('p', { class: 'muted small', text: `Calendar ${S.cal.year}. ${S.bells.updated}. Times are Pacific time.` }));
+}
+
+/* ---------- My Classes view ---------- */
+function renderClasses() {
+  const v = $('#view-classes');
+  v.replaceChildren();
+  const teacherList = el('datalist', { id: 'teacherList' }), roomList = el('datalist', { id: 'roomList' });
+  for (const r of S.map.rooms) {
+    roomList.append(el('option', { value: r.id }, r.name || r.teachers.join(', ')));
+    if (S.map.showTeacherNames) for (const t of r.teachers) teacherList.append(el('option', { value: t }, 'Room ' + r.id));
+  }
+  v.append(teacherList, roomList);
+  v.append(el('div', { class: 'card' },
+    el('h2', { text: 'My Classes' }),
+    el('p', { class: 'small muted', text: 'Type your class, teacher, and room for each period. This is saved only on this device: no account, and nothing is sent anywhere.' })));
+
+  const note = el('div', { class: 'saved-note', 'aria-live': 'polite' });
+  let t;
+  const needClasses = [];   // buttons that need at least one class
+  const changed = () => {
+    saveClasses(); note.textContent = 'Saved on this device.'; clearTimeout(t); t = setTimeout(() => note.textContent = '', 1800); nowKey = '';
+    for (const b of needClasses) b.disabled = !hasClasses();
+  };
+  /* a room the map does not know: red outline plus a line of text (the outline alone hides under the focus ring) */
+  const roomCheck = (input, msg) => {
+    const run = (final) => {
+      const v = input.value.trim(), bad = !!v && !findRoom(v);
+      if (bad && !final && !input.classList.contains('bad')) return;   // still typing: wait until they leave the field
+      input.classList.toggle('bad', bad); input.setAttribute('aria-invalid', String(bad));
+      msg.textContent = bad ? `No Room ${v.replace(/^room\s*/i, '')} on the map. Check the number, or leave it blank.` : '';
+    };
+    input.addEventListener('change', () => run(true));
+    input.addEventListener('blur', () => run(true));
+    return () => run(false);
+  };
+  const form = el('div', { class: 'pform' });
+  S.classes.p.forEach((c, i) => {
+    const roomIn = el('input', { value: c.room, list: 'roomList', inputmode: 'numeric', autocomplete: 'off', 'aria-label': `Period ${i + 1} room`, placeholder: 'e.g. 302' });
+    const teachIn = el('input', { value: c.teacher, list: S.map.showTeacherNames ? 'teacherList' : null, autocomplete: 'off', 'aria-label': `Period ${i + 1} teacher`, placeholder: 'Last name' });
+    const nameIn = el('input', { value: c.name, autocomplete: 'off', 'aria-label': `Period ${i + 1} class`, placeholder: 'e.g. Science' });
+    const roomMsg = el('div', { class: 'field-msg', 'aria-live': 'polite' });
+    const check = roomCheck(roomIn, roomMsg);
+    nameIn.addEventListener('input', () => { c.name = nameIn.value; changed(); });
+    teachIn.addEventListener('input', () => {
+      c.teacher = teachIn.value;
+      const hit = S.map.showTeacherNames && findTeacher(teachIn.value, true);
+      if (hit && !roomIn.value) { roomIn.value = c.room = hit.id; check(); }
+      changed();
+    });
+    roomIn.addEventListener('input', () => { c.room = roomIn.value.trim(); check(); changed(); });
+    roomIn.dispatchEvent(new Event('change'));
+    form.append(el('div', { class: 'prow' }, el('div', { class: 'ph', text: `Period ${i + 1}` }),
+      el('div', { class: 'fields' },
+        el('label', {}, 'Class', nameIn), el('label', {}, 'Teacher', teachIn), el('label', {}, 'Room', roomIn)), roomMsg));
+  });
+  /* Advocacy is the homeroom class: every teacher has one, so typing the teacher fills in the room */
+  const advIn = el('input', { value: S.classes.adv, list: 'roomList', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Advocacy room', placeholder: 'e.g. 302' });
+  const advTeachIn = el('input', { value: S.classes.advT || '', list: S.map.showTeacherNames ? 'teacherList' : null, autocomplete: 'off', 'aria-label': 'Advocacy teacher', placeholder: 'Last name' });
+  const advMsg = el('div', { class: 'field-msg', 'aria-live': 'polite' }), advCheck = roomCheck(advIn, advMsg);
+  advTeachIn.addEventListener('input', () => {
+    S.classes.advT = advTeachIn.value;
+    const hit = S.map.showTeacherNames && findTeacher(advTeachIn.value, true);
+    if (hit && !advIn.value) { advIn.value = S.classes.adv = hit.id; advCheck(); }
+    changed();
+  });
+  advIn.addEventListener('input', () => { S.classes.adv = advIn.value.trim(); advCheck(); changed(); });
+  advIn.dispatchEvent(new Event('change'));
+  form.append(el('div', { class: 'prow' }, el('div', { class: 'ph', text: 'Advocacy (homeroom, block days after 1st Block)' }),
+    el('div', { class: 'fields' }, el('label', {}, 'Teacher', advTeachIn), el('label', {}, 'Room', advIn)), advMsg));
+  v.append(form, note);
+
+  needClasses.push(
+    el('button', { class: 'btn', disabled: !hasClasses(), onclick: () => OpenHouse.start(S.classes) }, 'Start Open House mode'),
+    el('button', { class: 'btn secondary', disabled: !hasClasses(), onclick: shareSchedule }, 'Share my schedule'));
+  v.append(el('div', { class: 'card', style: 'margin-top:12px' },
+    el('h2', { text: 'Open House and Back to School Night' }),
+    el('p', { class: 'small', text: 'Parents can step through Periods 1 to 6 with a walking route for each, starting at the front of campus.' }),
+    el('div', { class: 'row' }, ...needClasses),
+    el('p', { class: 'small muted', text: 'Sharing makes a link with your classes inside it. Anyone with the link can see them, so share it only with your family.' })));
+
+  v.append(el('div', { class: 'row', style: 'margin:6px 0 20px' },
+    el('button', { class: 'btn ghost small', onclick: () => { if (confirm('Clear all your classes from this device?')) { S.classes = emptyClasses(); saveClasses(); nowKey = ''; renderClasses(); } } }, 'Clear my classes')));
+}
+
+/* share link: classes travel in the #hash only (never a query string, so they are not sent to the server) */
+function b64urlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(s + '==='.slice((s.length + 3) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
+}
+function shareLink(c) {
+  const data = { v: 1, p: c.p.map(x => [x.name || '', x.teacher || '', x.room || '']), a: c.adv || '', at: c.advT || '' };
+  return location.origin + location.pathname + '#oh=' + b64urlEncode(JSON.stringify(data));
+}
+function readShared() {
+  const m = location.hash.match(/^#oh=([A-Za-z0-9_-]+)$/);
+  if (!m) return null;
+  try {
+    const d = JSON.parse(b64urlDecode(m[1]));
+    if (d.v !== 1 || !Array.isArray(d.p) || d.p.length !== 6) return null;
+    const s = (x) => String(x || '').slice(0, 60);
+    return { p: d.p.map(x => ({ name: s(x[0]), teacher: s(x[1]), room: s(x[2]) })), adv: s(d.a), advT: s(d.at) };
+  } catch (e) { return null; }
+}
+async function shareSchedule() {
+  const url = shareLink(S.classes);
+  if (navigator.share) {
+    try { await navigator.share({ title: 'My Chaparral schedule', text: 'My class schedule for Open House', url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); alert('Link copied. Paste it in a message to your family.'); }
+  catch (e) { prompt('Copy this link:', url); }
+}
+/* the map fills the screen, so it must know how tall the shared-schedule banner is */
+function sizeBanner() { const b = $('#sharedBanner'); document.documentElement.style.setProperty('--banner-h', b.hidden ? '0px' : b.offsetHeight + 'px'); }
+window.addEventListener('resize', sizeBanner);
+function showSharedBanner() {
+  const b = $('#sharedBanner');
+  if (!S.shared) { b.hidden = true; sizeBanner(); return; }
+  b.hidden = false;
+  b.replaceChildren(
+    el('span', { class: 'grow' }, el('b', { text: 'Shared schedule. ' }), 'You opened a link with a student\'s classes.'),
+    OpenHouse.on ? '' : el('button', { class: 'btn small', onclick: () => OpenHouse.start(S.shared) }, 'Open House tour'),
+    el('button', { class: 'btn secondary small', onclick: () => {
+      if (hasClasses() && !confirm('Replace the classes saved on this device with the shared schedule?')) return;
+      S.classes = JSON.parse(JSON.stringify(S.shared)); saveClasses(); closeShared(); nowKey = ''; refresh();
+    } }, 'Save to this device'),
+    el('button', { class: 'btn ghost small', 'aria-label': 'Close', onclick: closeShared }, '✕'));
+  sizeBanner();
+}
+function closeShared() { S.shared = null; history.replaceState(null, '', location.pathname + location.search); showSharedBanner(); }
+
+/* ---------- rooms, places, and teacher lookup ---------- */
+function findRoom(id) { id = String(id || '').trim().replace(/^room\s*/i, ''); return S.map.rooms.find(r => r.id === id) || null; }
+function lastName(t) { return t.replace(/^[A-Z]\.\s*/, '').toLowerCase(); }
+function findTeacher(q, exact) {
+  q = q.trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/, '');
+  if (!q) return null;
+  for (const r of S.map.rooms) for (const t of r.teachers) {
+    const full = t.toLowerCase(), ln = lastName(t);
+    if (exact ? (full === q || ln === q) : (ln.startsWith(q) || full.startsWith(q))) return r;
+  }
+  return null;
+}
+function endpointOfRoom(id) { return id === 'front' ? 'place:front' : 'room:' + id; }
+function search(q) {
+  q = q.trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/, '').replace(/^room\s*/, '');
+  if (!q) return [];
+  const out = [];
+  for (const r of S.map.rooms) {
+    if (r.id.startsWith(q)) out.push({ ep: 'room:' + r.id, text: `Room ${r.id}${r.name ? ' · ' + r.name : ''}${S.map.showTeacherNames && r.teachers.length ? ' · ' + r.teachers.join(', ') : ''}` });
+    else if (S.map.showTeacherNames) for (const t of r.teachers) if (lastName(t).startsWith(q) || t.toLowerCase().startsWith(q)) out.push({ ep: 'room:' + r.id, text: `${t} · Room ${r.id}` });
+    if (r.name && r.name.toLowerCase().includes(q) && !out.some(o => o.ep === 'room:' + r.id)) out.push({ ep: 'room:' + r.id, text: `${r.name} · Room ${r.id}` });
+  }
+  for (const p of S.map.places) if (p.label.toLowerCase().includes(q) || p.search.split(' ').some(w => w.startsWith(q))) out.push({ ep: 'place:' + p.id, text: p.label });
+  return out.slice(0, 10);
+}
+
+/* ---------- graph routing (Dijkstra) ---------- */
+const Graph = {
+  adj: null,
+  build(map) {
+    this.adj = {};
+    for (const id in map.nodes) this.adj[id] = [];
+    for (const [a, b] of map.edges) {
+      const w = Math.hypot(map.nodes[a][0] - map.nodes[b][0], map.nodes[a][1] - map.nodes[b][1]);
+      this.adj[a].push([b, w]); this.adj[b].push([a, w]);
+    }
+  },
+  shortest(src, dst) {
+    const dist = { [src]: 0 }, prev = {}, done = new Set(), q = [[0, src]];
+    while (q.length) {
+      let bi = 0; for (let i = 1; i < q.length; i++) if (q[i][0] < q[bi][0]) bi = i;
+      const [d, u] = q.splice(bi, 1)[0];
+      if (done.has(u)) continue; done.add(u);
+      if (u === dst) break;
+      for (const [v, w] of this.adj[u]) {
+        const nd = d + w;
+        if (dist[v] === undefined || nd < dist[v]) { dist[v] = nd; prev[v] = u; q.push([nd, v]); }
+      }
+    }
+    if (dist[dst] === undefined) return null;
+    const path = [dst]; while (path[0] !== src) path.unshift(prev[path[0]]);
+    return { path, length: dist[dst] };
+  },
+};
+function endpoint(ep) {
+  if (!ep) return null;
+  const [kind, id] = ep.split(':');
+  if (kind === 'room') { const r = findRoom(id); return r && { ep, x: r.x, y: r.y, node: r.node, name: `Room ${r.id}`, detail: [r.name, S.map.showTeacherNames ? r.teachers.join(', ') : ''].filter(Boolean).join(' · ') }; }
+  const p = S.map.places.find(x => x.id === id);
+  return p && { ep, x: p.x, y: p.y, node: p.node, name: p.label, detail: '' };
+}
+function computeRoute(a, b) {
+  const A = endpoint(a), B = endpoint(b);
+  if (!A || !B) return null;
+  const r = Graph.shortest(A.node, B.node);
+  if (!r) return null;
+  const pts = [[A.x, A.y], ...r.path.map(id => S.map.nodes[id]), [B.x, B.y]];
+  let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return { A, B, pts, len, mins: Math.max(1, Math.round(len * M_PER_PX / WALK_M_PER_S / 60)) };
+}
+function nearestRestroom(fromEp) {
+  let best = null;
+  for (const p of S.map.places.filter(p => p.kind === 'restroom')) {
+    const r = computeRoute(fromEp, 'place:' + p.id);
+    if (r && (!best || r.len < best.len)) best = { ep: 'place:' + p.id, len: r.len };
+  }
+  return best && best.ep;
+}
+/* where the student probably is right now (for quick-find routes) */
+function currentSpot() {
+  const n = now(), st = status(n);
+  if (st.state === 'in') { const r = roomOf(st.row); if (r && findRoom(r)) return 'room:' + r; }
+  if (st.state === 'passing') {
+    for (let i = st.nextIdx - 1; i >= 0; i--) { const r = roomOf(st.info.rows[i]); if (r && findRoom(r)) return 'room:' + r; }
+  }
+  return 'place:front';
+}
+
+/* ---------- Map view ---------- */
+const MapView = {
+  built: false, from: null, to: null, vb: null,
+  build() {
+    if (this.built) return; this.built = true;
+    const v = $('#view-map'), m = S.map, W = m.image.width, H = m.image.height;
+    this.ohbar = el('div', { class: 'ohbar', hidden: true });
+    const input = el('input', { type: 'search', placeholder: S.map.showTeacherNames ? 'Teacher last name, room, or place' : 'Room number or place', 'aria-label': 'Search the map', autocomplete: 'off', enterkeyhint: 'search' });
+    const results = el('ul', { class: 'results', hidden: true });
+    const pick = (ep) => { results.hidden = true; input.value = ''; input.blur(); this.go(ep); };
+    input.addEventListener('input', () => {
+      const hits = search(input.value);
+      results.replaceChildren(...hits.map(h => el('li', {}, el('button', { onclick: () => pick(h.ep) }, h.text))));
+      if (!hits.length && input.value.trim()) results.append(el('li', {}, el('button', { disabled: true }, 'No match. Try a room number or a last name.')));
+      results.hidden = !input.value.trim();
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const h = search(input.value)[0]; if (h) pick(h.ep); } if (e.key === 'Escape') { results.hidden = true; } });
+    const chips = [['Counselors', 'place:counselors'], ['Library', 'place:library'], ['Nurse', 'place:nurse'], ['Front Office', 'place:office'], ['Restroom', 'restroom'], ['Gym', 'place:gym'], ['MPR', 'place:mpr'], ['Cafeteria', 'place:cafeteria'], ['ASB', 'place:asb']];
+    const chipRow = el('div', { class: 'chips', role: 'group', 'aria-label': 'Quick find' }, chips.map(([label, ep]) => el('button', { onclick: () => this.go(ep) }, label)));
+    const opts = () => [el('option', { value: '' }, '—'), el('option', { value: 'place:front' }, 'Front of campus'),
+      el('optgroup', { label: 'Rooms' }, S.map.rooms.map(r => el('option', { value: 'room:' + r.id }, `Room ${r.id}${r.name ? ' · ' + r.name : S.map.showTeacherNames && r.teachers.length ? ' · ' + r.teachers[0] : ''}`))),
+      el('optgroup', { label: 'Places' }, S.map.places.filter(p => p.id !== 'front').map(p => el('option', { value: 'place:' + p.id }, p.label)))];
+    this.fromSel = el('select', { 'aria-label': 'From', onchange: () => this.route(this.fromSel.value || null, this.to) }, opts());
+    this.toSel = el('select', { 'aria-label': 'To', onchange: () => this.route(this.from, this.toSel.value || null) }, opts());
+    const swap = el('button', { class: 'swap', 'aria-label': 'Swap start and end', onclick: () => this.route(this.to, this.from) }, '⇄');
+    const bar = el('div', { class: 'mapbar' }, el('div', { class: 'search' }, input, results), chipRow,
+      el('div', { class: 'fromto' }, this.fromSel, swap, this.toSel));
+
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Campus map' });
+    svg.append(sv('rect', { x: -5000, y: -5000, width: W + 10000, height: H + 10000, fill: '#fff' }));
+    const img = sv('image', { href: m.image.src, x: 0, y: 0, width: W, height: H });
+    svg.append(img);
+    this.dbg = sv('g'); this.layer = sv('g'); svg.append(this.dbg, this.layer);
+    this.svg = svg;
+    this.info = el('div', { class: 'infobar', hidden: true, 'aria-live': 'polite' });
+    const zoom = el('div', { class: 'zoom' },
+      el('button', { 'aria-label': 'Zoom in', onclick: () => this.zoomBy(0.7) }, '+'),
+      el('button', { 'aria-label': 'Zoom out', onclick: () => this.zoomBy(1 / 0.7) }, '−'),
+      el('button', { 'aria-label': 'Show whole campus', onclick: () => this.fit([[0, 0], [W, H]], 0, 4) }, '⤢'));
+    this.wrap = el('div', { class: 'mapwrap' }, svg, zoom, this.info);
+    v.append(this.ohbar, bar, this.wrap);
+    this.vb = { x: 0, y: 0, w: W, h: H };
+    this.panzoom();
+    if (isLocalDev && params.get('debug') === 'graph') this.drawDebug();
+    document.addEventListener('click', (e) => { if (!bar.contains(e.target)) results.hidden = true; });
+  },
+  setVB() { const b = this.vb; this.svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.w} ${b.h}`); },
+  scale() { const r = this.svg.getBoundingClientRect(); return Math.max(this.vb.w / r.width, this.vb.h / r.height) || 1; },
+  toSvg(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, p.y]; },
+  zoomAt(f, cx, cy) {
+    const W = S.map.image.width, nw = Math.min(Math.max(this.vb.w * f, 350), W * 1.6), k = nw / this.vb.w;
+    const [px, py] = this.toSvg(cx, cy);
+    this.vb = { x: px - (px - this.vb.x) * k, y: py - (py - this.vb.y) * k, w: this.vb.w * k, h: this.vb.h * k };
+    this.setVB();
+  },
+  zoomBy(f) { const r = this.svg.getBoundingClientRect(); this.zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); },
+  /* show pts in the part of the map not covered by the zoom buttons or the info card;
+     minSpan is the narrowest stretch of map (in map pixels) to show, so one room is not blown up */
+  fit(pts, minSpan = 700, edge = null) {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const r = this.svg.getBoundingClientRect(), W = r.width || 1, H = r.height || 1;
+    if (edge === null) edge = Math.round(Math.max(28, Math.min(64, W * 0.065)));   // wider margin on wide screens so the room around a pin shows
+    const insL = edge, insT = edge, insR = edge + (W > 420 ? 50 : 54);
+    const insB = edge + (this.info.hidden ? 0 : this.info.getBoundingClientRect().height + 10);
+    const fw = Math.max(W - insL - insR, 80), fh = Math.max(H - insT - insB, 80);
+    const s = Math.max((x1 - x0) / fw, (y1 - y0) / fh, minSpan / Math.min(fw, fh * 1.4));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    this.vb = { x: cx - (insL + fw / 2) * s, y: cy - (insT + fh / 2) * s, w: W * s, h: H * s };
+    this.setVB();
+  },
+  panzoom() {
+    const svg = this.svg, pts = new Map();
+    let last = null, moved = 0;
+    svg.addEventListener('pointerdown', (e) => { try { svg.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; last = null; });
+    svg.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 1) {
+        const s = this.scale(), dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+        moved += Math.abs(dx) + Math.abs(dy);
+        this.vb.x -= dx * s; this.vb.y -= dy * s; this.setVB();
+      } else if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        if (last) {
+          this.zoomAt(last.d / d, mx, my);
+          const s = this.scale(); this.vb.x -= (mx - last.mx) * s; this.vb.y -= (my - last.my) * s; this.setVB();
+        }
+        last = { d, mx, my }; moved += 99;
+      }
+    });
+    const up = (e) => {
+      if (pts.size === 1 && moved < 8 && e.type === 'pointerup') this.tap(e.clientX, e.clientY);
+      pts.delete(e.pointerId); if (pts.size < 2) last = null;
+    };
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(Math.exp(e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+  },
+  tap(cx, cy) {
+    const [x, y] = this.toSvg(cx, cy), lim = 34 * this.scale();
+    let best = null;
+    for (const r of S.map.rooms) { const d = Math.hypot(r.x - x, r.y - y); if (d < lim && (!best || d < best.d)) best = { d, ep: 'room:' + r.id }; }
+    for (const p of S.map.places) { const d = Math.hypot(p.x - x, p.y - y); if (d < lim && (!best || d < best.d)) best = { d, ep: 'place:' + p.id }; }
+    if (best) this.select(best.ep);
+  },
+  /* tap or search result: show it, with buttons to route */
+  select(ep) {
+    const E = endpoint(ep); if (!E) return;
+    this.to = ep; this.from = null; this.sync();
+    this.draw(null, E);
+    this.info.hidden = false;
+    const here = currentSpot();
+    this.info.replaceChildren(el('div', { class: 'title', text: E.name }), E.detail ? el('div', { class: 'small muted', text: E.detail }) : '',
+      el('div', { class: 'row' },
+        el('button', { class: 'btn small', onclick: () => this.route(here === ep ? 'place:front' : here, ep) }, `Route from ${here === 'place:front' || here === ep ? 'front of campus' : endpoint(here).name}`),
+        el('button', { class: 'btn secondary small', onclick: () => { this.from = ep; this.to = null; this.sync(); this.info.replaceChildren(el('div', { class: 'title', text: `Start: ${E.name}` }), el('div', { class: 'small muted', text: 'Now pick where to go: search, tap a room, or use the To menu.' })); } }, 'Start here')));
+    this.fit([[E.x, E.y]], 1000);
+  },
+  go(ep) {
+    if (ep === 'restroom') { const from = this.from || currentSpot(); ep = nearestRestroom(from); return this.route(from, ep); }
+    if (this.from) return this.route(this.from, ep);
+    this.select(ep);
+  },
+  sync() { this.fromSel.value = this.from || ''; this.toSel.value = this.to || ''; },
+  route(a, b, extra) {
+    this.build();
+    this.from = a; this.to = b; this.sync();
+    if (!a || !b) { const E = endpoint(a || b); if (E) { this.select(E.ep); } return; }
+    const R = computeRoute(a, b);
+    if (!R) { this.info.hidden = false; this.info.textContent = 'No route found.'; return; }
+    this.draw(R, R.B, R.A);
+    this.info.hidden = false;
+    this.info.replaceChildren(
+      el('div', { class: 'title', text: a === b ? `You're already at ${R.B.name}` : `${R.A.name} → ${R.B.name}` }),
+      el('div', { class: 'small muted', text: [R.B.detail, a === b ? '' : `About ${R.mins} min walk`].filter(Boolean).join(' · ') }),
+      ...(extra ? [extra] : []));
+    this.fit(R.pts);
+  },
+  draw(R, end, start) {
+    const L = this.layer; L.replaceChildren();
+    if (R && R.pts.length > 1) {
+      const d = R.pts.map(p => p.join(',')).join(' ');
+      L.append(sv('polyline', { points: d, class: 'route-casing' }), sv('polyline', { points: d, class: 'route-solid' }), sv('polyline', { points: d, class: 'route-line' }));
+    }
+    if (start && (!end || start.ep !== end.ep)) L.append(sv('circle', { cx: start.x, cy: start.y, r: 24, class: 'pin-start' }));
+    if (end) L.append(sv('circle', { cx: end.x, cy: end.y, r: 40, class: 'pulse' }), sv('circle', { cx: end.x, cy: end.y, r: 26, class: 'pin-end' }));
+  },
+  clear() { this.from = this.to = null; this.layer && this.layer.replaceChildren(); this.info && (this.info.hidden = true); this.sync && this.fromSel && this.sync(); },
+  drawDebug() {
+    const m = S.map, g = this.dbg;
+    for (const [a, b] of m.edges) g.append(sv('line', { x1: m.nodes[a][0], y1: m.nodes[a][1], x2: m.nodes[b][0], y2: m.nodes[b][1], class: 'dbg-edge' }));
+    for (const r of [...m.rooms, ...m.places]) g.append(sv('line', { x1: r.x, y1: r.y, x2: m.nodes[r.node][0], y2: m.nodes[r.node][1], class: 'dbg-link' }));
+    for (const id in m.nodes) g.append(sv('circle', { cx: m.nodes[id][0], cy: m.nodes[id][1], r: 9, class: 'dbg-node' }));
+  },
+  /* default view when the Map tab opens with nothing picked: today's next leg */
+  autoShow() {
+    if (this.to || this.from || OpenHouse.on) return;
+    const n = now(), st = status(n);
+    let leg = null;
+    if (st.state === 'before' || st.state === 'passing') leg = legFor(st.info.rows, st.nextIdx);
+    else if (st.state === 'in' && st.nextIdx >= 0) leg = legFor(st.info.rows, st.nextIdx);
+    if (leg && findRoom(leg.to)) this.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to));
+    else this.fit([[0, 0], [S.map.image.width, S.map.image.height]], 0, 4);
+  },
+};
+
+/* ---------- Open House mode: front of campus, then Period 1 to 6 ---------- */
+const OpenHouse = {
+  on: false, stops: [], i: 0,
+  start(c) {
+    const stops = [{ ep: 'place:front', title: 'Start', what: 'Front of campus' }];
+    c.p.forEach((x, k) => { if (x.room && findRoom(x.room)) stops.push({ ep: 'room:' + x.room.trim(), title: `Period ${k + 1}`, what: [x.name, 'Room ' + x.room, x.teacher].filter(Boolean).join(' · ') }); });
+    this.stops = stops; this.i = stops.length > 1 ? 1 : 0; this.on = true;
+    showTab('map'); this.show(); showSharedBanner();
+  },
+  show() {
+    const bar = MapView.ohbar, s = this.stops[this.i];
+    bar.hidden = false;
+    bar.replaceChildren(
+      el('button', { 'aria-label': 'Previous stop', disabled: this.i === 0, onclick: () => { this.i--; this.show(); } }, '‹'),
+      el('div', { class: 'grow' }, el('div', { class: 'step', text: `Open House · ${s.title}` }), el('div', { class: 'what', text: s.what })),
+      el('button', { 'aria-label': 'Next stop', disabled: this.i === this.stops.length - 1, onclick: () => { this.i++; this.show(); } }, '›'),
+      el('button', { 'aria-label': 'Exit Open House mode', onclick: () => this.stop() }, '✕'));
+    const prev = this.i > 0 ? this.stops[this.i - 1].ep : null;
+    const missing = this.stops.length === 1 ? el('div', { class: 'small', text: 'No rooms in this schedule match the map yet.' }) : null;
+    if (prev) MapView.route(prev, s.ep, el('div', { class: 'small', text: `Stop ${this.i} of ${this.stops.length - 1}${this.i < this.stops.length - 1 ? ' · tap › for the next class' : ' · last class'}` }));
+    else { MapView.route(null, s.ep); if (missing) MapView.info.append(missing); }
+  },
+  stop() { this.on = false; MapView.ohbar.hidden = true; MapView.clear(); MapView.autoShow(); showSharedBanner(); },
+};
+
+/* ---------- tabs ---------- */
+function showTab(tab) {
+  S.tab = tab;
+  for (const b of document.querySelectorAll('.tabs button')) {
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  for (const t of ['now', 'bells', 'classes', 'map']) $('#view-' + t).hidden = t !== tab;
+  document.body.classList.toggle('on-map', tab === 'map');
+  if (tab === 'now') renderNow(true);
+  if (tab === 'bells') renderBells();
+  if (tab === 'classes') renderClasses();
+  if (tab === 'map') { MapView.build(); setTimeout(() => MapView.autoShow(), 0); }
+  if (tab !== 'map') window.scrollTo(0, 0);
+}
+function refresh() { renderHeader(); if (S.tab === 'now') renderNow(true); if (S.tab === 'bells') renderBells(); showSharedBanner(); }
+
+/* ---------- start ---------- */
+async function init() {
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { if (b.dataset.tab !== 'map' && OpenHouse.on) OpenHouse.on = false, MapView.ohbar.hidden = true, MapView.clear(), showSharedBanner(); showTab(b.dataset.tab); });
+  try {
+    const [bells, cal, map] = await Promise.all([getText('data/bells.json'), getText('data/calendar.txt'), getText('data/map.json')]);
+    S.bells = JSON.parse(bells); S.cal = parseCalendar(cal); S.map = JSON.parse(map);
+  } catch (e) {
+    $('#view-now').replaceChildren(el('div', { class: 'card' }, el('p', { text: 'Could not load the schedule. Check your connection and try again.' }), el('pre', { class: 'small muted', text: String(e) })));
+    return;
+  }
+  Graph.build(S.map);
+  S.shared = readShared();
+  showSharedBanner();
+  renderHeader();
+  const start = params.get('tab');
+  showTab(['now', 'bells', 'classes', 'map'].includes(start) ? start : 'now');
+  if (S.shared && params.get('tab') !== 'classes') OpenHouse.start(S.shared);
+  setInterval(() => { renderHeader(); if (S.tab === 'now') renderNow(); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('hashchange', () => { const sh = readShared(); if (sh) { S.shared = sh; showSharedBanner(); OpenHouse.start(sh); } });
+}
+if ('serviceWorker' in navigator && !(isLocalDev && params.has('nosw'))) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+init();
