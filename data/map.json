@@ -152,6 +152,10 @@
    -1230,
    100
   ],
+  "bc": [
+   885,
+   655
+  ],
   "lib": [
    1090,
    1267
@@ -873,6 +877,10 @@
   [
    "ct",
    "tk"
+  ],
+  [
+   "bt1",
+   "bc"
   ]
  ],
  "rooms": [
@@ -1654,21 +1662,30 @@
   },
   {
    "id": "courts",
-   "label": "Courts",
+   "label": "Tennis Courts",
    "kind": "other",
    "x": -534,
    "y": 556,
    "node": "ct",
-   "search": "courts court basketball volleyball hoops"
+   "search": "tennis courts court"
+  },
+  {
+   "id": "basketball",
+   "label": "Basketball Courts",
+   "kind": "other",
+   "x": 885,
+   "y": 495,
+   "node": "bc",
+   "search": "basketball courts court volleyball hoops"
   },
   {
    "id": "blacktop",
    "label": "Blacktop",
    "kind": "other",
-   "x": 499,
-   "y": 454,
+   "x": 340,
+   "y": 760,
    "node": "bt1",
-   "search": "blacktop basketball"
+   "search": "blacktop"
   }
  ]
 }
