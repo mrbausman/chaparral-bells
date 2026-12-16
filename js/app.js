@@ -614,7 +614,7 @@ function parseRooms(text) {
 const CAMPUS_STYLE = {
   room: { class: '#fdf8f0', pe: '#e6eefa', office: '#edf3e8', library: '#f1eafa', restroom: '#b9b2aa', mpr: '#fff1d1', stage: '#f3dcbc', food: '#fde3d3', storage: '#e8e5e0' },
   area: { paved: ['#efede8', 'none'], grass: ['#bfe0a6', '#8dbb70'], tables: ['#e8d6b2', '#b59a68'], stage: ['#ddd2c1', '#9a8c76'],
-    field: ['#c6e3ae', '#8dbb70'], track: ['#e4c7a0', '#b48a5a'], blacktop: ['#c4c0b9', '#9a958d'], courtpad: ['#ebe7df', '#b5afa4'], court: ['#d0756a', '#a1534a'] },
+    field: ['#c6e3ae', '#8dbb70'], track: ['#e4c7a0', '#b48a5a'], blacktop: ['#c4c0b9', '#9a958d'], courtpad: ['#ebe7df', '#b5afa4'], court: ['#d0756a', '#a1534a'], bcourt: ['#b3aea6', '#fbfaf7'] },
   ink: '#2d2a27', hall: '#dcd8d2', door: '#f6f2ec',
 };
 function drawCampus(C) {
@@ -623,6 +623,12 @@ function drawCampus(C) {
   for (const a of C.areas || []) {
     const [f, s] = st.area[a.kind] || ['#eee', 'none'];
     g.append(sv('polygon', { points: pts(a.pts), fill: f, stroke: s, 'stroke-width': 6, 'stroke-linejoin': 'round' }));
+    if (a.kind === 'bcourt') {   // a basketball court: half-court line, center circle, and a key at each end
+      const xs = a.pts.map(p => p[0]), ys = a.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, kw = (x1 - x0) * 0.32, kh = (y1 - y0) * 0.2;
+      const ln = { fill: 'none', stroke: s, 'stroke-width': 4 };
+      g.append(sv('line', { x1: x0, y1: cy, x2: x1, y2: cy, ...ln }), sv('circle', { cx, cy, r: kw * 0.6, ...ln }),
+        sv('rect', { x: cx - kw / 2, y: y0, width: kw, height: kh, ...ln }), sv('rect', { x: cx - kw / 2, y: y1 - kh, width: kw, height: kh, ...ln }));
+    }
     if (a.kind === 'tables') {   // rows of little tables, leaving the middle row free for the label
       const xs = a.pts.map(p => p[0]), ys = a.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const nx = Math.max(1, Math.floor((x1 - x0) / 90)), ny = Math.max(1, Math.floor((y1 - y0) / 64)), dx = (x1 - x0) / nx, dy = (y1 - y0) / ny;
@@ -637,25 +643,31 @@ function drawCampus(C) {
   for (const b of C.buildings) g.append(sv('polygon', { points: pts(b.pts), fill: st.hall }));   // overlapping footprints show one outline
   for (const r of C.rooms) g.append(sv('polygon', { points: pts(r.pts), fill: st.room[r.kind] || '#fff', stroke: st.ink, 'stroke-width': 5, 'stroke-linejoin': 'round' }));
   for (const d of C.doors || []) {   // a gap in the wall and a thin door swing (two leaves for a double door)
-    const w = d.w, h = w / (d.d || 1), s = d.s || 1, e = sv('g', { transform: `translate(${d.x} ${d.y}) rotate(${d.a})` });
+    const w = d.w * 0.6, h = w / (d.d || 1), s = d.s || 1, e = sv('g', { transform: `translate(${d.x} ${d.y}) rotate(${d.a})` });   // 60% size, like the small marks on the school's map
     e.append(sv('rect', { x: -w / 2, y: -15, width: w, height: 30, fill: st.door }));
-    const leaf = (x0, dir) => { const x1 = x0 + dir * h; e.append(sv('path', { d: `M${x0} 0 V${s * h} A${h} ${h} 0 0 ${(dir > 0) === (s > 0) ? 0 : 1} ${x1} 0`, fill: 'none', stroke: st.ink, 'stroke-width': 3 })); };
+    const leaf = (x0, dir) => { const x1 = x0 + dir * h; e.append(sv('path', { d: `M${x0} 0 V${s * h} A${h} ${h} 0 0 ${(dir > 0) === (s > 0) ? 0 : 1} ${x1} 0`, fill: 'none', stroke: st.ink, 'stroke-width': 2.5 })); };
     if (d.d) { leaf(-w / 2, 1); leaf(w / 2, -1); } else leaf(-w / 2, 1);
     g.append(e);
   }
-  const label = (x, y, lines, maxW, maxH) => {   // lines: [text, size, bold]; shrink until it fits the room
+  const meas = document.createElement('canvas').getContext('2d');
+  const textW = (t, fs) => { meas.font = `400 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; return meas.measureText(t).width; };
+  const TEACH = 24;   // every teacher name is drawn at this one size; only the room number and room name shrink
+  const label = (x, y, lines, maxW, maxH, fixW = maxW) => {   // lines: [text, size, bold, fixed]; shrink until it fits the room
     let k = 1;
     const w = (t, fs, b) => t.length * fs * (b ? 0.6 : 0.52);
+    const sz = (fs, f) => f ? fs : fs * k;
     for (let i = 0; i < 12; i++) {
-      const fw = Math.max(...lines.map(([t, fs, b]) => w(t, fs * k, b))), fh = lines.reduce((s, l) => s + l[1] * k * 1.15, 0);
+      const fw = Math.max(0, ...lines.filter(l => !l[3]).map(([t, fs, b]) => w(t, fs * k, b))), fh = lines.reduce((s, l) => s + sz(l[1], l[3]) * 1.15, 0);
       if (fw <= maxW && fh <= maxH) break;
       k *= 0.9;
     }
-    const tot = lines.reduce((s, l) => s + l[1] * k * 1.15, 0);
+    const tot = lines.reduce((s, l) => s + sz(l[1], l[3]) * 1.15, 0);
     let yy = y - tot / 2;
-    for (const [t, fs, b] of lines) {
-      yy += fs * k * 1.15;
-      const e = sv('text', { x, y: (yy - fs * k * 0.25).toFixed(1), 'text-anchor': 'middle', 'font-size': (fs * k).toFixed(1), 'font-weight': b ? 700 : 400, fill: st.ink });
+    for (const [t, fs0, b, f] of lines) {
+      const fs = sz(fs0, f);
+      yy += fs * 1.15;
+      const e = sv('text', { x, y: (yy - fs * 0.25).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': b ? 700 : 400, fill: st.ink });
+      if (f && textW(t, fs) > fixW) { e.setAttribute('textLength', fixW.toFixed(0)); e.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
       e.textContent = t; g.append(e);
     }
   };
@@ -675,16 +687,17 @@ function drawCampus(C) {
     const lines = [];
     if (num) lines.push([r.id, 40, true]);
     if (info.name) for (const l of wrap(info.name, num ? 14 : 12)) lines.push([l, 27, false]);
-    if (S.map.showTeacherNames && info.teachers) for (const t of info.teachers) lines.push([t, 27, false]);
+    if (S.map.showTeacherNames && info.teachers) for (const t of info.teachers) lines.push([t, TEACH, false, true]);
     if (!lines.length) continue;
     const xs = r.pts.map(p => p[0]), ys = r.pts.map(p => p[1]);
     let bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    let fw = bw;   // how wide a teacher name may run
     if (r.pts.length === 4 && Math.abs(r.pts[0][1] - r.pts[1][1]) > 2) {   // a turned room: fit the label inside it, not its box
       const e1 = Math.hypot(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), e2 = Math.hypot(r.pts[2][0] - r.pts[1][0], r.pts[2][1] - r.pts[1][1]);
-      bw = bh = Math.min(e1, e2) * 0.8;
+      bw = bh = Math.min(e1, e2) * 0.8; fw = Math.min(e1, e2);
     }
-    if (r.lw) { bw = r.lw + 14; bh = r.lh + 12; }   // an odd-shaped room says how much room its label has
-    label(r.cx, r.cy, lines, bw - 14, bh - 12);
+    if (r.lw) { bw = r.lw + 14; bh = r.lh + 12; fw = bw; }   // an odd-shaped room says how much room its label has
+    label(r.cx, r.cy, lines, bw - 14, bh - 12, fw - 8);
   }
   for (const a of C.areas || []) if (a.label) {
     const t = sv('text', { x: a.lx, y: a.ly + 10, 'text-anchor': 'middle', 'font-size': 30, 'font-style': 'italic', 'font-weight': 600, fill: '#4b453e' }); t.textContent = a.label; g.append(t);
@@ -699,7 +712,7 @@ function drawCampus(C) {
     const t = sv('text', { x: right ? m.x + 34 : m.x, y: right ? m.y + 9 : m.y + 60, 'text-anchor': right ? 'start' : 'middle', 'font-size': 26, 'font-style': 'italic', 'font-weight': 600, fill: '#4b453e' }); t.textContent = m.label; g.append(t);
   }
   const box = (all) => [[Math.min(...all.map(p => p[0])) - 40, Math.min(...all.map(p => p[1])) - 40], [Math.max(...all.map(p => p[0])) + 40, Math.max(...all.map(p => p[1])) + 80]];
-  const SPORTS = ['field', 'track', 'blacktop', 'courtpad', 'court'];
+  const SPORTS = ['field', 'track', 'blacktop', 'courtpad', 'court', 'bcourt'];
   S.campusBox = box([...C.buildings, ...(C.areas || [])].flatMap(b => b.pts));   // the whole campus, sports areas too (the ⤢ button)
   S.schoolBox = box([...C.buildings, ...(C.areas || []).filter(a => !SPORTS.includes(a.kind))].flatMap(b => b.pts));   // the opening view: just the school
   return g;
