@@ -136,6 +136,22 @@
    2145,
    2095
   ],
+  "bt1": [
+   150,
+   600
+  ],
+  "bt2": [
+   350,
+   280
+  ],
+  "ct": [
+   -250,
+   640
+  ],
+  "tk": [
+   -1230,
+   100
+  ],
   "lib": [
    1090,
    1267
@@ -841,6 +857,22 @@
   [
    "d501",
    "c400"
+  ],
+  [
+   "n2",
+   "bt1"
+  ],
+  [
+   "bt1",
+   "bt2"
+  ],
+  [
+   "bt1",
+   "ct"
+  ],
+  [
+   "ct",
+   "tk"
   ]
  ],
  "rooms": [
@@ -1601,6 +1633,42 @@
    "y": 2214,
    "node": "p_lostfound",
    "search": "lost and found lost found"
+  },
+  {
+   "id": "track",
+   "label": "Track",
+   "kind": "other",
+   "x": -1940,
+   "y": -210,
+   "node": "tk",
+   "search": "track running"
+  },
+  {
+   "id": "field",
+   "label": "Field",
+   "kind": "other",
+   "x": 1022,
+   "y": -252,
+   "node": "bt2",
+   "search": "field grass soccer"
+  },
+  {
+   "id": "courts",
+   "label": "Courts",
+   "kind": "other",
+   "x": -534,
+   "y": 556,
+   "node": "ct",
+   "search": "courts court basketball tennis"
+  },
+  {
+   "id": "blacktop",
+   "label": "Blacktop",
+   "kind": "other",
+   "x": 499,
+   "y": 454,
+   "node": "bt1",
+   "search": "blacktop basketball"
   }
  ]
 }
