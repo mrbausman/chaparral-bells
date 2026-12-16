@@ -613,7 +613,8 @@ function parseRooms(text) {
 /* ---------- the campus drawing (data/campus.json), in the same pixels as map.json ---------- */
 const CAMPUS_STYLE = {
   room: { class: '#fdf8f0', pe: '#e6eefa', office: '#edf3e8', library: '#f1eafa', restroom: '#b9b2aa', mpr: '#fff1d1', stage: '#f3dcbc', food: '#fde3d3', storage: '#e8e5e0' },
-  area: { paved: ['#efede8', 'none'], grass: ['#bfe0a6', '#8dbb70'], tables: ['#e8d6b2', '#b59a68'], stage: ['#ddd2c1', '#9a8c76'] },
+  area: { paved: ['#efede8', 'none'], grass: ['#bfe0a6', '#8dbb70'], tables: ['#e8d6b2', '#b59a68'], stage: ['#ddd2c1', '#9a8c76'],
+    field: ['#c6e3ae', '#8dbb70'], track: ['#e4c7a0', '#b48a5a'], blacktop: ['#c4c0b9', '#9a958d'], courtpad: ['#ebe7df', '#b5afa4'], court: ['#d0756a', '#a1534a'] },
   ink: '#2d2a27', hall: '#dcd8d2', door: '#f6f2ec',
 };
 function drawCampus(C) {
@@ -697,8 +698,10 @@ function drawCampus(C) {
     const right = m.side === 'right';
     const t = sv('text', { x: right ? m.x + 34 : m.x, y: right ? m.y + 9 : m.y + 60, 'text-anchor': right ? 'start' : 'middle', 'font-size': 26, 'font-style': 'italic', 'font-weight': 600, fill: '#4b453e' }); t.textContent = m.label; g.append(t);
   }
-  const all = [...C.buildings, ...(C.areas || [])].flatMap(b => b.pts);
-  S.campusBox = [[Math.min(...all.map(p => p[0])) - 40, Math.min(...all.map(p => p[1])) - 40], [Math.max(...all.map(p => p[0])) + 40, Math.max(...all.map(p => p[1])) + 80]];
+  const box = (all) => [[Math.min(...all.map(p => p[0])) - 40, Math.min(...all.map(p => p[1])) - 40], [Math.max(...all.map(p => p[0])) + 40, Math.max(...all.map(p => p[1])) + 80]];
+  const SPORTS = ['field', 'track', 'blacktop', 'courtpad', 'court'];
+  S.campusBox = box([...C.buildings, ...(C.areas || [])].flatMap(b => b.pts));   // the whole campus, sports areas too (the ⤢ button)
+  S.schoolBox = box([...C.buildings, ...(C.areas || []).filter(a => !SPORTS.includes(a.kind))].flatMap(b => b.pts));   // the opening view: just the school
   return g;
 }
 
@@ -901,7 +904,7 @@ const MapView = {
     if (st.state === 'before' || st.state === 'passing') leg = legFor(st.info.rows, st.nextIdx);
     else if (st.state === 'in' && st.nextIdx >= 0) leg = legFor(st.info.rows, st.nextIdx);
     if (leg && findRoom(leg.to)) this.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to));
-    else this.whole();
+    else this.fit(S.schoolBox || S.campusBox || [[0, 0], [S.map.image.width, S.map.image.height]], 0, 4);
   },
 };
 
