@@ -98,6 +98,21 @@ function loadClasses() {
 function saveClasses() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S.classes)); } catch (e) { /* private mode */ } }
 function hasClasses(c = S.classes) { return c.p.some(x => x.name || x.room || x.teacher) || !!c.adv || !!c.advT; }
 
+/* ---------- teacher mode (trial): one room, a prep period, and optional class names, kept on this device only ---------- */
+const TEACH_KEY = 'cms.teacher.v1', TIP_KEY = 'cms.tip.v1';
+const T = (() => {
+  const d = { on: false, room: '', prep: 0, names: ['', '', '', '', '', ''] };
+  try { const t = JSON.parse(localStorage.getItem(TEACH_KEY)); if (t && Array.isArray(t.names) && t.names.length === 6) return { ...d, ...t }; } catch (e) { /* ignore */ }
+  return d;
+})();
+function saveTeacher() { try { localStorage.setItem(TEACH_KEY, JSON.stringify(T)); } catch (e) { /* private mode */ } }
+/* the schedule the app follows: a student's six classes, or in teacher mode the teacher's room every period except prep */
+function myClasses() {
+  if (!T.on) return S.classes;
+  return { p: T.names.map((nm, i) => i + 1 === +T.prep ? { name: 'Prep', teacher: '', room: '' } : { name: nm || '', teacher: '', room: T.room }), adv: T.room, advT: '' };
+}
+function isSetUp() { return T.on ? !!T.room : hasClasses(); }
+
 /* ---------- data ---------- */
 async function getText(url) {
   const r = await fetch(url, { cache: 'no-cache' });
@@ -185,7 +200,7 @@ function rainyDay(info) {
   const rows = rainyRows(info.key, info.rotation, L.spot.group).map(r => r.kind === 'lunch' ? { ...r, place: L.spot.place, ep: L.spot.ep } : r.kind === 'transition' ? { ...r, dropRoom: L.room } : r);
   return { ...info, rainy: L.spot, rows };
 }
-function classFor(row, c = S.classes) {
+function classFor(row, c = myClasses()) {
   if (!row) return null;
   if (row.period) { const x = c.p[row.period - 1]; return { name: x.name, teacher: x.teacher, room: x.room }; }
   if (row.kind === 'advocacy' && c.adv) return { name: 'Advocacy', teacher: c.advT || '', room: c.adv };
@@ -205,7 +220,7 @@ function lunchSpot(room) {
   return room && S.bells.rainy.lunchSpots.find(s => s.rooms.includes(room)) || null;
 }
 /* the class after lunch decides the lunch group: 3rd Block on block days (its period comes from the rotation), Period 5 otherwise */
-function rainyLunchFor(key, rotation, c = S.classes) {
+function rainyLunchFor(key, rotation, c = myClasses()) {
   const what = key === 'block' ? '3rd Block' : '5th Period';
   const period = key === 'block' ? (rotation ? rotation[2] : null) : 5;
   const room = period ? (c.p[period - 1].room || '').trim() : '';
@@ -216,9 +231,9 @@ function rainyRows(key, rotation, group) {
   return [...sch.rows, ...(group ? sch['g' + group] : [])].map(r => resolveRow(r, dc));
 }
 function spotText(s) { return `${s.group === 1 ? '1st' : '2nd'} lunch in the ${s.place}`; }
-function roomOf(row, c) { if (row.dropRoom) return row.dropRoom; const x = classFor(row, c); return x && x.room ? x.room.trim() : ''; }
+function roomOf(row, c = myClasses()) { if (row.dropRoom) return row.dropRoom; const x = classFor(row, c); return x && x.room ? x.room.trim() : ''; }
 /* where the student walks from and to for the row at index k (first route of the day starts at the front) */
-function legFor(rows, k, c = S.classes) {
+function legFor(rows, k, c = myClasses()) {
   for (let j = k; j < rows.length; j++) {
     const to = rows[j].ep || roomOf(rows[j], c);
     if (!to) continue;
@@ -243,16 +258,19 @@ function renderHeader() {
 let nowKey = '';
 function renderNow(force) {
   const n = now(), st = status(n), v = $('#view-now');
-  const key = [n.date, st.state, st.idx, st.nextIdx, S.tab, rainyOn(), JSON.stringify(S.classes)].join('|');
+  const key = [n.date, st.state, st.idx, st.nextIdx, S.tab, rainyOn(), JSON.stringify(S.classes), JSON.stringify(T), tipSeen()].join('|');
   if (!force && key === nowKey) { tickNow(st); return; }
   nowKey = key;
   v.replaceChildren();
+  /* the tip goes just under the countdown card, so the countdown stays at the top */
+  if (!tipSeen()) { v.append(firstTip()); queueMicrotask(() => { const tp = v.querySelector('.tip'), h = v.querySelector('.hero'); if (tp && h) h.after(tp); }); }
   if ((st.info.rainy || st.info.rainyNoGroup) && st.state !== 'after') {
     const lunch = st.info.rainy && st.info.rows.find(r => r.kind === 'lunch'), L = st.info.rainyNoGroup;
     v.append(el('div', { class: 'hint rainy-hint' }, el('b', { text: '☂ Rainy day schedule is on. ' }),
-      lunch ? `Your lunch: ${spotText(st.info.rainy)}, ${fmtTime(lunch.start)} to ${fmtTime(lunch.end)}. The times below are the rainy times. `
-        : L && L.room ? `Room ${L.room} (your ${L.what}) is not on the rainy day seating chart, so the times below are the regular bells. Ask your ${L.what} teacher where to eat. `
-        : `Add your ${L.what} room in My Classes to see your rainy lunch. Until then, the times below are the regular bells. `,
+      lunch ? `${T.on ? 'Your class eats' : 'Your lunch'}: ${spotText(st.info.rainy)}, ${fmtTime(lunch.start)} to ${fmtTime(lunch.end)}. The times below are the rainy times. `
+        : L && L.room ? `Room ${L.room}${T.on ? '' : ` (your ${L.what})`} is not on the rainy day seating chart, so the times below are the regular bells. ${T.on ? 'Check with the office where your class eats.' : `Ask your ${L.what} teacher where to eat.`} `
+        : T.on && T.room ? `You have prep for ${L.what}, so no class goes to lunch with you. The times below are the regular bells. `
+        : `Add your ${T.on ? 'room' : L.what + ' room'} in My Classes to see your rainy lunch. Until then, the times below are the regular bells. `,
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); S.bellsDate = null; S.bellsType = null; showTab('bells'); } }, 'See the rainy times')));
   }
 
@@ -270,11 +288,11 @@ function renderNow(force) {
         el('p', {}, `First bell at `, el('b', { text: fmtTime(first.start) }), `, school ends at `, el('b', { text: fmtTime(st.next.rows[st.next.rows.length - 1].end) }), '.'),
         el('button', { class: 'btn secondary', onclick: () => { S.bellsDate = st.next.date; S.bellsType = null; showTab('bells'); } }, 'See that bell schedule')));
       const leg = legFor(st.next.rows, 0);
-      if (leg) v.append(nextRoomCard(leg, `First class ${relDay(st.next.date, n.date).toLowerCase() === 'tomorrow' ? 'tomorrow' : 'that day'}`, st.next));
+      if (leg && !T.on) v.append(nextRoomCard(leg, `First class ${relDay(st.next.date, n.date).toLowerCase() === 'tomorrow' ? 'tomorrow' : 'that day'}`, st.next));
     } else {
       v.append(el('div', { class: 'card' }, el('p', { text: 'There are no more school days on this calendar. Check back when the new calendar is posted.' })));
     }
-    if (!hasClasses()) v.append(setupHint());
+    if (!isSetUp() && tipSeen()) v.append(setupHint());
     return;
   }
 
@@ -291,12 +309,13 @@ function renderNow(force) {
       el('div', { class: 'countdown-label', text: `left · ends at ${fmtTime(r.end)}` }),
       el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Time passed in this period' }, el('div', { 'data-bind': 'bar', style: `width:${(st.frac * 100).toFixed(1)}%` })),
       el('div', { class: 'bar-ends' }, el('span', { text: fmtTime(r.start) }), el('span', { text: fmtTime(r.end) }))));
+    if (T.on) v.append(projectorBtn());
     if (st.nextRow) {
       v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }),
         el('div', { class: 'daytitle', text: `${st.nextRow.label}${st.nextRow.sub ? ' · ' + st.nextRow.sub : ''}${st.nextRow.kind === 'lunch' && info.rainy ? ' in the ' + info.rainy.place : ''} at ${fmtTime(st.nextRow.start)}` }),
         st.nextRow.note ? el('p', { class: 'muted small', text: st.nextRow.note }) : null));
       const leg = legFor(info.rows, st.nextIdx);
-      if (leg) v.append(nextRoomCard(leg, 'Your next room', info));
+      if (leg && !T.on) v.append(nextRoomCard(leg, 'Your next room', info));
     } else {
       v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }), el('div', { class: 'daytitle', text: `School ends at ${fmtTime(r.end)}` })));
     }
@@ -310,12 +329,13 @@ function renderNow(force) {
       el('div', { class: 'countdown', 'data-bind': 'left', text: fmtClock(st.until) }),
       el('div', { class: 'countdown-label', text: st.state === 'before' ? `until the first bell` : `until ${nr.label} starts at ${fmtTime(nr.start)}` }),
       st.state === 'passing' ? el('div', { class: 'bar' }, el('div', { 'data-bind': 'bar', style: `width:${(st.frac * 100).toFixed(1)}%` })) : null));
+    if (T.on) v.append(projectorBtn());
     const leg = legFor(info.rows, st.nextIdx);
-    if (leg) v.append(nextRoomCard(leg, st.state === 'before' ? 'First class' : 'Go to', info));
+    if (leg && !T.on) v.append(nextRoomCard(leg, st.state === 'before' ? 'First class' : 'Go to', info));
+    else if (T.on && nr && classFor(nr)) { const c = classFor(nr); v.append(el('div', { class: 'card' }, el('h2', { text: 'Up next' }), el('div', { class: 'daytitle', text: `${nr.label}${c.name ? ' · ' + c.name : ''}${c.room ? ' · Room ' + c.room : ''}` }))); }
   }
   if (info.rotation && st.state !== 'after') v.append(el('p', { class: 'muted small', text: `Today's blocks: Periods ${listJoin(info.rotation.map(String))}. Advocacy is after 1st Block.` }));
-  if (!hasClasses()) v.append(setupHint());
-  v.append(el('button', { class: 'btn ghost', onclick: () => { S.bellsDate = null; S.bellsType = null; showTab('bells'); } }, `See today's full bell schedule`));
+  if (!isSetUp() && tipSeen()) v.append(setupHint());
 }
 function tickNow(st) {
   const left = $('#view-now [data-bind=left]'), bar = $('#view-now [data-bind=bar]');
@@ -337,7 +357,27 @@ function nextRoomCard(leg, title, info) {
       el('button', { class: 'btn', disabled: !room, onclick: () => { showTab('map'); MapView.route(endpointOfRoom(leg.from), endpointOfRoom(leg.to)); } },
         leg.from === leg.to ? 'Show on map' : `Route from ${fromName}`)));
 }
+function projectorBtn() {
+  return el('button', { class: 'btn proj-btn', onclick: () => Projector.open() }, '⛶ Projector countdown');
+}
+/* first-run tip: shown on Now until someone taps a button on it */
+function tipSeen() { try { return !!localStorage.getItem(TIP_KEY); } catch (e) { return true; } }
+function closeTip(then) { try { localStorage.setItem(TIP_KEY, '1'); } catch (e) { /* private mode */ } nowKey = ''; if (then) then(); else renderNow(true); }
+function firstTip() {
+  const installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  return el('div', { class: 'card tip' },
+    el('h2', { text: 'Welcome to CMS Bells' }),
+    el('ul', { class: 'tip-list' },
+      el('li', {}, el('b', { text: 'Now' }), ' shows the period you are in and counts down to the next bell.'),
+      el('li', {}, el('b', { text: 'My Classes' }), ' tells the app your rooms, so Now can show where to go next and a walking route.'),
+      el('li', {}, el('b', { text: 'Teachers' }), ': turn on Teacher mode in My Classes for your room, your prep, and a projector countdown.'),
+      installed ? null : el('li', {}, el('b', { text: 'Keep it' }), ': on iPhone tap Share, then Add to Home Screen. It works offline.')),
+    el('div', { class: 'row' },
+      isSetUp() ? null : el('button', { class: 'btn small', onclick: () => closeTip(() => showTab('classes')) }, 'Add my classes'),
+      el('button', { class: 'btn secondary small', onclick: () => closeTip() }, 'Got it')));
+}
 function setupHint() {
+  if (T.on) return el('div', { class: 'hint' }, 'Add your room and prep period in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); showTab('classes'); } }, 'My Classes'), ' (Teacher mode).');
   return el('div', { class: 'hint' }, 'Add your classes in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); showTab('classes'); } }, 'My Classes'), ' to see which room to go to next. They stay on this device only.');
 }
 
@@ -353,25 +393,41 @@ function renderBells() {
     el('button', { class: 'iconbtn', 'aria-label': 'Next day', onclick: () => { S.bellsDate = addDays(ds, 1); S.bellsType = null; renderBells(); } }, '›'),
     el('button', { class: 'btn secondary small', onclick: () => { S.bellsDate = null; S.bellsType = null; renderBells(); } }, 'Today')));
 
-  const types = [[null, 'This date'], ['block', 'Block'], ['lateStart', 'Late Start'], ['sixPeriod', 'Six Period'], ['minimum', 'Minimum'], ['promotion', 'Promotion']];
-  v.append(el('div', { class: 'seg', role: 'group', 'aria-label': 'Schedule type' }, types.map(([k, label]) =>
-    el('button', { 'aria-pressed': String(S.bellsType === k), onclick: () => { S.bellsType = k; renderBells(); } }, label))));
+  /* "This date" plus one "Other schedules" picker (Block, Late Start, Six Period, Minimum, and Promotion) */
+  const types = [['block', 'Block'], ['lateStart', 'Late Start'], ['sixPeriod', 'Six Period'], ['minimum', 'Minimum'], ['promotion', 'Promotion']];
+  v.append(el('div', { class: 'seg seg2', role: 'group', 'aria-label': 'Schedule type' },
+    el('button', { 'aria-pressed': String(!S.bellsType), onclick: () => { S.bellsType = null; renderBells(); } }, 'This date'),
+    el('label', { class: 'seg-pick' + (S.bellsType ? ' on' : '') },
+      el('span', { text: S.bellsType ? types.find(t => t[0] === S.bellsType)[1] : 'Other schedules' }), el('span', { class: 'caret', 'aria-hidden': 'true', text: '▾' }),
+      el('select', { 'aria-label': 'Other schedules', onchange: (e) => { S.bellsType = e.target.value || null; renderBells(); } },
+        el('option', { value: '', disabled: true, selected: !S.bellsType }, 'Other schedules'),
+        types.map(([k, label]) => el('option', { value: k, selected: S.bellsType === k }, label))))));
 
   /* rainy day switch: off by default, and it never turns itself on (it stays on for the rest of the day it was turned on) */
   const rainy = rainyOn();
   v.append(el('button', { class: 'rainy-switch', role: 'switch', 'aria-checked': String(rainy), onclick: () => { setRainy(!rainy); nowKey = ''; renderBells(); } },
     el('span', { class: 'rs-text' }, el('span', { class: 'rs-title', text: '☂ Rainy day schedule' }),
-      el('span', { class: 'rs-sub', text: rainy ? 'On for today only. Tap to turn off.' : 'Turn on only when the school announces a rainy day.' })),
+      rainy ? el('span', { class: 'rs-sub', text: 'On for today only. Tap to turn off.' }) : null),
     el('span', { class: 'rs-track', 'aria-hidden': 'true' }, el('span', { class: 'rs-knob' }))));
 
   const card = el('div', { class: 'card' + (rainy ? ' rainy-card' : '') });
-  let rows = null, isToday = false, key = null, rotation = null, mine = !S.bellsType;
+  let rows = null, isToday = false, key = null, rotation = null, mine = true;
   if (S.bellsType) {
     key = S.bellsType;
     const sch = S.bells.schedules[key];
-    card.append(el('div', { class: 'daytitle', text: rainy && rainySched(key) ? rainySched(key).name : sch.name }),
-      key === 'block' ? el('div', { class: 'muted small', text: 'Which periods meet in each block depends on the day (A1, A3, A5, B2, B4, or B6).' }) : '');
-    rows = sch.rows.map(r => resolveRow(r, null));
+    card.append(el('div', { class: 'daytitle', text: rainy && rainySched(key) ? rainySched(key).name : sch.name }));
+    let dc = null;
+    if (key === 'block') {
+      /* which periods meet in each block depends on the day: pick one (it starts on the next block day) to see your classes */
+      const codes = Object.keys(S.bells.dayCodes).filter(c => S.bells.dayCodes[c].rotation);
+      if (!S.bellsRot) { for (let i = 0, d = n.date; i < 40; i++, d = addDays(d, 1)) { const x = dayInfo(d); if (x.rotation) { S.bellsRot = x.code; break; } } }
+      if (!codes.includes(S.bellsRot)) S.bellsRot = codes[0];
+      dc = S.bells.dayCodes[S.bellsRot]; rotation = dc.rotation;
+      card.append(el('div', { class: 'muted small', text: 'Which periods meet in each block depends on the day. Pick one:' }),
+        el('div', { class: 'seg rot', role: 'group', 'aria-label': 'Block day' }, codes.map(c =>
+          el('button', { 'aria-pressed': String(S.bellsRot === c), onclick: () => { S.bellsRot = c; renderBells(); } }, c))));
+    }
+    rows = sch.rows.map(r => resolveRow(r, dc));
   } else {
     const info = dayInfo(ds);
     isToday = ds === n.date;
@@ -485,9 +541,14 @@ function renderClasses() {
     if (S.map.showTeacherNames) for (const t of r.teachers) teacherList.append(el('option', { value: t }, 'Room ' + r.id));
   }
   v.append(teacherList, roomList);
+  const mode = el('div', { class: 'seg', role: 'group', 'aria-label': 'Who is using this device' },
+    el('button', { 'aria-pressed': String(!T.on), onclick: () => { T.on = false; saveTeacher(); nowKey = ''; renderClasses(); } }, 'Student'),
+    el('button', { 'aria-pressed': String(T.on), onclick: () => { T.on = true; saveTeacher(); nowKey = ''; renderClasses(); } }, 'Teacher'));
   v.append(el('div', { class: 'card' },
-    el('h2', { text: 'My Classes' }),
-    el('p', { class: 'small muted', text: 'Type your class, teacher, and room for each period. This is saved only on this device: no account, and nothing is sent anywhere.' })));
+    el('h2', { text: T.on ? 'My Classes · Teacher mode' : 'My Classes' }), mode,
+    el('p', { class: 'small muted', text: T.on ? 'Add your room and your prep period. Class names are optional. This is saved only on this device: no account, and nothing is sent anywhere.'
+      : 'Type your class, teacher, and room for each period. This is saved only on this device: no account, and nothing is sent anywhere.' })));
+  if (T.on) { renderTeacherForm(v); return; }
 
   const note = el('div', { class: 'saved-note', 'aria-live': 'polite' });
   let t;
@@ -555,6 +616,40 @@ function renderClasses() {
 
   v.append(el('div', { class: 'row', style: 'margin:6px 0 20px' },
     el('button', { class: 'btn ghost small', onclick: () => { if (confirm('Clear all your classes from this device?')) { S.classes = emptyClasses(); saveClasses(); nowKey = ''; renderClasses(); } } }, 'Clear my classes')));
+}
+
+/* teacher mode form: my room, prep period, and optional class names (students' classes stay saved underneath) */
+function renderTeacherForm(v) {
+  const note = el('div', { class: 'saved-note', 'aria-live': 'polite' });
+  let t;
+  const changed = () => { saveTeacher(); note.textContent = 'Saved on this device.'; clearTimeout(t); t = setTimeout(() => note.textContent = '', 1800); nowKey = ''; };
+  const roomIn = el('input', { value: T.room, list: 'roomList', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'My room', placeholder: 'e.g. 302' });
+  const roomMsg = el('div', { class: 'field-msg', 'aria-live': 'polite' });
+  const check = () => { const x = roomIn.value.trim(), bad = !!x && !findRoom(x); roomIn.classList.toggle('bad', bad); roomMsg.textContent = bad ? `No Room ${x} on the map. Check the number.` : ''; };
+  roomIn.addEventListener('input', () => { T.room = roomIn.value.trim().replace(/^room\s*/i, ''); changed(); });
+  roomIn.addEventListener('change', check); roomIn.addEventListener('blur', check); check();
+  const prepIn = el('select', { 'aria-label': 'Prep period', onchange: (e) => { T.prep = +e.target.value; changed(); renderTeacherNames(); } },
+    el('option', { value: '0', selected: !+T.prep }, 'None'), [1, 2, 3, 4, 5, 6].map(i => el('option', { value: String(i), selected: +T.prep === i }, `Period ${i}`)));
+  const names = el('div', { class: 'tnames' });
+  const renderTeacherNames = () => {
+    names.replaceChildren(...T.names.map((nm, i) => {
+      if (i + 1 === +T.prep) return el('label', { class: 'tn prep' }, `Period ${i + 1}`, el('input', { value: 'Prep', disabled: true }));
+      const inp = el('input', { value: nm, autocomplete: 'off', placeholder: 'e.g. Science 7', 'aria-label': `Period ${i + 1} class name` });
+      inp.addEventListener('input', () => { T.names[i] = inp.value; changed(); });
+      return el('label', { class: 'tn' }, `Period ${i + 1}`, inp);
+    }));
+  };
+  renderTeacherNames();
+  v.append(el('div', { class: 'pform' },
+    el('div', { class: 'prow' }, el('div', { class: 'ph', text: 'My room and prep' }),
+      el('div', { class: 'fields tfields' }, el('label', {}, 'Room', roomIn), el('label', {}, 'Prep period', prepIn)), roomMsg,
+      el('p', { class: 'small muted', text: 'Advocacy is in your room too. On a rainy day, Now shows where your class eats.' })),
+    el('div', { class: 'prow' }, el('div', { class: 'ph', text: 'Class names (optional, shown on Now and the projector)' }), names)), note);
+  v.append(el('div', { class: 'card', style: 'margin-top:12px' },
+    el('h2', { text: 'Projector countdown' }),
+    el('p', { class: 'small', text: 'A full-screen clock for your classroom screen: the period, your class, a big countdown to the bell, and what is next. It keeps the screen awake where the browser allows it. Press Esc or ✕ to close.' }),
+    el('button', { class: 'btn', onclick: () => Projector.open() }, '⛶ Open the projector countdown')));
+  v.append(el('p', { class: 'small muted', style: 'margin:6px 0 20px' }, 'Your student classes are kept. Tap Student above to go back.'));
 }
 
 /* share link: classes travel in the #hash only (never a query string, so they are not sent to the server) */
@@ -1066,6 +1161,67 @@ const OpenHouse = {
   stop() { this.on = false; MapView.ohbar.hidden = true; MapView.clear(); MapView.autoShow(); showSharedBanner(); },
 };
 
+/* ---------- projector countdown (teacher mode trial): a full-screen clock for the classroom screen ---------- */
+const Projector = {
+  box: null, lock: null,
+  open() {
+    if (!this.box) {
+      this.box = el('div', { class: 'proj', role: 'dialog', 'aria-label': 'Projector countdown' });
+      document.body.append(this.box);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.box && !this.box.hidden) this.close(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.box && !this.box.hidden) this.wake(); });
+      /* in full screen the browser keeps Esc for itself and only leaves full screen, so leaving full screen closes the projector too */
+      for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && this.box && !this.box.hidden) this.close(); });
+    }
+    this.box.hidden = false; document.body.classList.add('proj-on');
+    this.key = ''; this.render();
+    const fs = this.box.requestFullscreen || this.box.webkitRequestFullscreen;
+    if (fs) try { const p = fs.call(this.box); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed: the overlay still fills the window */ }
+    this.wake();
+  },
+  async wake() { try { if ('wakeLock' in navigator) this.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* the screen may still dim */ } },
+  close() {
+    this.box.hidden = true; document.body.classList.remove('proj-on');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; }
+  },
+  render() {
+    if (!this.box || this.box.hidden) return;
+    const n = now(), st = status(n), info = st.info;
+    let top = '', big = '', count = null, label = '', frac = null, next = '';
+    const cname = (r) => { const c = r && classFor(r); return c && c.name ? ' · ' + c.name : ''; };
+    if (st.state === 'in') {
+      top = (info.rainy ? '☂ Rainy ' : '') + (info.rotation ? `${info.code} Block Day` : SCHED_SHORT[info.key]);
+      big = st.row.label + cname(st.row); count = st.left; label = `left · ends at ${fmtTime(st.row.end)}`; frac = st.frac;
+      if (st.nextRow) next = `Next: ${st.nextRow.label}${cname(st.nextRow)} at ${fmtTime(st.nextRow.start)}`;
+      else next = `School ends at ${fmtTime(st.row.end)}`;
+    } else if (st.state === 'passing' || st.state === 'before') {
+      top = st.state === 'before' ? 'Before school' : 'Passing period';
+      big = `${st.nextRow.label}${cname(st.nextRow)}`; count = st.until; label = `starts at ${fmtTime(st.nextRow.start)}`; frac = st.state === 'passing' ? st.frac : null;
+    } else {
+      top = st.state === 'off' ? fmtDate(n.date) : 'School is out'; big = st.state === 'off' ? st.info.reason : 'See you next school day!';
+    }
+    const key = [top, big, label, next].join('|');
+    if (key !== this.key) {
+      this.key = key;
+      this.box.replaceChildren(...[
+        el('button', { class: 'proj-x', 'aria-label': 'Close projector countdown', onclick: () => this.close() }, '✕ Close'),
+        el('div', { class: 'proj-top', text: top }),
+        el('div', { class: 'proj-big', text: big }),
+        count != null ? el('div', { class: 'proj-count', 'data-bind': 'pc' }) : el('div', { class: 'proj-count', 'data-bind': 'clock' }),
+        el('div', { class: 'proj-label', text: count != null ? label : 'Current time' }),
+        frac != null ? el('div', { class: 'bar proj-bar' }, el('div', { 'data-bind': 'pbar' })) : null,
+        next ? el('div', { class: 'proj-next', text: next }) : null,
+        el('div', { class: 'proj-clock', 'data-bind': 'now' })].filter(Boolean));
+    }
+    const pc = $('[data-bind=pc]', this.box), clk = $('[data-bind=clock]', this.box), bar = $('[data-bind=pbar]', this.box);
+    if (pc) pc.textContent = fmtClock(count);
+    if (clk) clk.textContent = fmtTime(n.secs);
+    if (bar) bar.style.width = (frac * 100).toFixed(1) + '%';
+    $('[data-bind=now]', this.box).textContent = count != null ? 'Now ' + fmtTime(n.secs) : '';
+  },
+};
+
 /* iPhone: when the keyboard closes, Safari can leave the map screen pushed up
    (top under the status bar, tab bar floating above the bottom), so put it back */
 let lastTouch = Date.now();
@@ -1115,7 +1271,7 @@ async function init() {
   const start = params.get('tab');
   showTab(['now', 'bells', 'classes', 'map'].includes(start) ? start : 'now');
   if (S.shared && params.get('tab') !== 'classes') OpenHouse.start(S.shared);
-  setInterval(() => { renderHeader(); if (S.tab === 'now') renderNow(); }, 1000);
+  setInterval(() => { renderHeader(); if (S.tab === 'now') renderNow(); Projector.render(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   window.addEventListener('hashchange', () => { const sh = readShared(); if (sh) { S.shared = sh; showSharedBanner(); OpenHouse.start(sh); } });
 }
