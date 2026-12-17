@@ -2,9 +2,9 @@
 
 A small web app for Chaparral Middle School (Walnut Valley USD). It has four tabs:
 
-- **Now**: what period it is, a countdown to the bell, what comes next, and the student's next room.
-- **Bells**: every bell schedule (Block, Six Period, Late Start, Minimum, and Promotion), any date in the school year, and the breaks coming up.
-- **My Classes**: a student types in their six classes (class, teacher, and room), plus their Advocacy (homeroom) teacher and room. Typing a teacher's last name fills in the room.
+- **Now**: what period it is, a countdown to the bell, what comes next, and the student's next room. On the first visit a short tip explains the tabs. In Teacher mode it shows the teacher's own room and class, and a **Projector countdown** button opens a full-screen countdown for the classroom screen.
+- **Bells**: any date in the school year (**This date**), every bell schedule type under **Other schedules** (Block, Late Start, Six Period, Minimum, and Promotion), and the breaks coming up. The schedule type views show the student's own classes; Block has a chip for each block day (A1 to B6). The rainy day switch is one thin row while it is off.
+- **My Classes**: a student types in their six classes (class, teacher, and room), plus their Advocacy (homeroom) teacher and room. Typing a teacher's last name fills in the room. A **Teacher** switch turns on Teacher mode instead: one room, a prep period, and optional class names.
 - **Map**: a campus map drawn by the app (not a picture), with search (teacher, room, or place) and a walking route from one room to another.
 
 It also has an **Open House mode** (a tour from the front of campus through Periods 1 to 6) and a **share link**, so a student can send their schedule to a parent before Open House or Back to School Night.
@@ -151,7 +151,7 @@ The app is installable straight from the browser ("Add to Home Screen" on iPhone
 
 - No accounts, no sign-in, no analytics, no ads, no cookies, and no third-party requests.
 - No location: the map never uses GPS. Students pick where they are starting.
-- A student's classes are stored only in that browser's `localStorage` (key `cms.classes.v1`). Nothing is sent to any server. Clearing the browser's site data removes them.
+- A student's classes are stored only in that browser's `localStorage` (key `cms.classes.v1`). Teacher mode's room, prep period, and class names use `cms.teacher.v1`; `cms.tip.v1` only remembers that the first-run tip was closed, and `cms.rainy.v1` remembers the rainy day switch for that day. Nothing is sent to any server. Clearing the browser's site data removes them.
 - A share link carries the six classes (class, teacher, and room) and the Advocacy room in the part of the URL after `#`. Browsers do not send that part to the web server, so it does not appear in server logs. Anyone who has the link can see those classes, so students should share it only with family.
 - Teacher last names shown are the ones on the public campus map, kept up to date in `data/rooms.txt`. They stay on because they are the quickest way to find a room.
 

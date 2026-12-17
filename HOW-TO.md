@@ -10,11 +10,11 @@ For students, families, and staff. The app works on any phone, tablet, Chromeboo
 
 ## The four tabs
 
-**Now.** Shows the current period, how many minutes are left, and what comes next. If you have entered your classes, it shows your next room and a button that draws the route there.
+**Now.** Shows the current period, how many minutes are left, and what comes next. If you have entered your classes, it shows your next room and a button that draws the route there. The first time you open the app, a short tip explains the tabs; tap **Got it** to close it. To see the whole day, open the **Bells** tab.
 
-**Bells.** Today's bell schedule, with the current period highlighted. Use **‹** and **›** or the date box to see any school day, or tap a schedule type (Block, Six Period, Late Start, Minimum, or Promotion) to see its times. "Coming up" lists the next days off and special days.
+**Bells.** Today's bell schedule, with the current period highlighted. Use **‹** and **›** or the date box to see any school day (**This date**), or pick a schedule type (Block, Late Start, Six Period, Minimum, or Promotion) under **Other schedules** to see its times with your classes in them. On Block, tap a block day (A1 to B6) to see which periods meet. "Coming up" lists the next days off and special days.
 
-**Rainy day.** When the school announces a rainy day, turn on the **Rainy day schedule** switch on the Bells tab. It shows the rainy times and your lunch group and place (Gym, MPR, or Library), which come from the room of your class after lunch: 3rd Block on block days, 5th Period on other days. Tap the route button to see the walk there, or type any room in **Check a room** (handy for teachers). The rainy lunch rules are listed below the times. While it is on, **Now** counts down the rainy times for your lunch group and shows where to walk next, including your lunch spot. The switch turns itself off the next day. Minimum and Promotion days have no lunch, so they have no rainy version.
+**Rainy day.** When the school announces a rainy day, turn on the **Rainy day schedule** switch on the Bells tab (a thin row near the top while it is off). It shows the rainy times and your lunch group and place (Gym, MPR, or Library), which come from the room of your class after lunch: 3rd Block on block days, 5th Period on other days. Tap the route button to see the walk there, or type any room in **Check a room** (handy for teachers). The rainy lunch rules are listed below the times. While it is on, **Now** counts down the rainy times for your lunch group and shows where to walk next, including your lunch spot. The switch turns itself off the next day. Minimum and Promotion days have no lunch, so they have no rainy version.
 
 **My Classes.** Type your class, teacher, and room for Periods 1 to 6. Typing a teacher's last name fills in their room. Add your Advocacy (homeroom) teacher too; their room fills in the same way. Your classes are saved **only on this device**; nobody else can see them.
 
@@ -36,4 +36,6 @@ Students can also start the tour themselves with **Start Open House mode** on th
 
 - The bell times and calendar come from the school's published Bell Schedule and Block Calendar. If something looks wrong (a day type, a time, a room, a teacher's name, or a spot on the map), tell the person who maintains the app; the fix is a small text-file change. Room names and teachers are all in one file, `data/rooms.txt`.
 - To show the schedule in class, open the **Bells** tab on the classroom computer or projector.
+- **Teacher mode.** On **My Classes**, tap **Teacher**, then add your room and your prep period (class names are optional). **Now** then shows your own class and room, says when it is your prep, and on a rainy day shows where your class eats. Everything stays on that device only.
+- **Projector countdown.** In Teacher mode, tap **Projector countdown** on **Now** for a full-screen countdown to the next bell, sized for the classroom screen. Press **Esc** or tap **✕** to close it.
 - Students do not need an account, and the app does not collect any student information.

@@ -302,3 +302,43 @@ body.on-map main { min-height: 0; display: flex; flex-direction: column; }
   .countdown { font-size: 76px; }
   .infobar { right: auto; width: 440px; }
 }
+
+/* ---------- trial: Bells "This date" plus "Other schedules" ---------- */
+.seg2 { flex-wrap: nowrap; }
+.seg-pick { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.seg-pick.on { background: var(--maroon); border-color: var(--maroon); color: #fff; box-shadow: 0 2px 6px rgba(151, 27, 32, .25); }
+.seg-pick .caret { font-size: 11px; opacity: .8; }
+.seg-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.seg-pick:focus-within { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
+.seg.rot { margin: 6px 0 4px; }
+.seg.rot button { padding: 5px 11px; min-width: 44px; }
+
+/* ---------- trial: first-run tip on Now ---------- */
+.tip { border-left: 6px solid var(--gold); background: linear-gradient(180deg, #fff, var(--gold-soft)); }
+.tip-list { margin: 0 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.tip-list li { margin-bottom: 4px; }
+
+/* ---------- trial: teacher mode ---------- */
+.proj-btn { width: 100%; margin-bottom: 12px; }
+.tfields { grid-template-columns: 1fr 1fr !important; }
+.tfields select, .tn input { width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: #fcfbf9; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); }
+.tn input:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+.tnames { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tn { display: flex; flex-direction: column; font-size: 12px; font-weight: 700; color: var(--muted, #666); gap: 3px; }
+.tn.prep input { background: #f1efec; color: var(--muted); }
+.proj { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4vh 4vw;
+  background: radial-gradient(ellipse at 80% 0%, rgba(252, 193, 42, .18), transparent 55%), linear-gradient(150deg, #b0262c 0%, var(--maroon) 45%, var(--maroon-dark) 100%); color: #fff; }
+.proj[hidden] { display: none; }
+body.proj-on { overflow: hidden; }
+.proj-x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; border: 1px solid rgba(255, 255, 255, .5); background: rgba(0, 0, 0, .2); color: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+.proj-top { color: var(--gold); font-weight: 800; text-transform: uppercase; letter-spacing: .12em; font-size: clamp(14px, 2.6vmin, 30px); }
+.proj-big { font-weight: 800; font-size: clamp(26px, 7vmin, 90px); line-height: 1.1; margin: 1vh 0; }
+.proj-count { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--gold); line-height: 1; letter-spacing: -.02em; font-size: clamp(80px, 30vmin, 420px); text-shadow: 0 4px 24px rgba(0, 0, 0, .25); }
+.proj-label { font-size: clamp(16px, 3.2vmin, 40px); opacity: .92; margin-top: 1vh; }
+.proj-bar { width: min(80vw, 1100px); height: clamp(10px, 1.6vmin, 22px); margin: 3vh 0 0; }
+.proj-next { margin-top: 3vh; font-size: clamp(16px, 3.4vmin, 44px); font-weight: 700; background: rgba(0, 0, 0, .18); border-radius: 999px; padding: .4em 1em; }
+.proj-clock { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 0; right: 0; font-size: clamp(13px, 2.2vmin, 26px); opacity: .8; font-variant-numeric: tabular-nums; }
+/* rainy switch is one thin row while it is off (it is off most days) */
+.rainy-switch[aria-checked="false"] { padding: 6px 12px; margin-bottom: 10px; border-radius: 12px; }
+.rainy-switch[aria-checked="false"] .rs-title { font-weight: 600; font-size: 14px; color: var(--muted); }
+.rainy-switch[aria-checked="false"] .rs-track { transform: scale(.85); }
